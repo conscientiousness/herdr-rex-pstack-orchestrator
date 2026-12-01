@@ -85,7 +85,7 @@ those settings. See [setup and configuration](skills/agent-workers/references/se
 
 ## Optional pstack workflows
 
-The full bundle includes selected original [pstack](https://github.com/cursor/plugins/tree/005d8f6e8ec057b738adcd08a08b30db0478402d/pstack)
+The full bundle includes selected original [pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack)
 skills and an adapter that delegates through `agent-workers`. After installing
 the bundle and configuring workers, try:
 
