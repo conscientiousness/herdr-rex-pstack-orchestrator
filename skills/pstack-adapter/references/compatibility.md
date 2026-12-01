@@ -1,6 +1,6 @@
 # Original pstack source and compatibility
 
-Tracks [Lauren Tan's original pstack](https://github.com/cursor/plugins/tree/005d8f6e8ec057b738adcd08a08b30db0478402d/pstack) **v0.15.48** (`005d8f6e8ec057b738adcd08a08b30db0478402d`). Pinning locks instructions, not runtime verification of every playbook. See [UPSTREAM-CHANGELOG.md](https://github.com/conscientiousness/herdr-rex-pstack-orchestrator/blob/main/docs/UPSTREAM-CHANGELOG.md) for sync history.
+Tracks [Lauren Tan's original pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack) **v0.15.50** (`eb55343ae3a4756eb49fee9367d1e870992414b4`). Pinning locks instructions, not runtime verification of every playbook. See [UPSTREAM-CHANGELOG.md](https://github.com/conscientiousness/herdr-rex-pstack-orchestrator/blob/main/docs/UPSTREAM-CHANGELOG.md) for sync history.
 
 ## Install
 

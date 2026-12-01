@@ -2,6 +2,12 @@
 
 Historical sync notes for [Lauren Tan's original pstack](https://github.com/cursor/plugins/tree/main/pstack) (`cursor/plugins`). For the current bundle pin, install command, exclusions, and runtime mapping, see [compatibility.md](../skills/pstack-adapter/references/compatibility.md).
 
+## 0.15.50 (`eb55343`)
+
+The [0.15.50 update](https://github.com/cursor/plugins/compare/005d8f6e8ec057b738adcd08a08b30db0478402d...eb55343ae3a4756eb49fee9367d1e870992414b4) includes 0.15.49 and adds Lean 4 proof compilation (pinned to Lean `v4.34.1`, writing `lemmas.mmd`, `proof.mmd`, `report.md`, and `facts.json`) and tighter prose to `statechart`, along with its Lean 4 TypeScript pipeline, render styles, tests, and corpus fixtures. `statechart` remains explicit-only and dispatches no workers, so it is copied byte for byte with no adaptation. Matching edits to `poteto-help` (still excluded), the upstream README, guide, and plugin manifests remain outside the bundle. Workflow steps, delegation, and worker roles are unchanged.
+
+Verification: regeneration matched the committed `skills/`. A local install for Claude Code, Codex, Pi, and Antigravity CLI kept all 61 entries and 736 files, and all 61 appeared in the Pi 1.6.0 and Codex 0.172.0 native catalogs without Codex errors (`e2e/skill_catalogs.py`). `/statechart` Lean 4 and TLA+ execution remain runtime unverified.
+
 ## 0.15.48 (`005d8f6`)
 
 The [0.15.48 update](https://github.com/cursor/plugins/compare/fbb86c09bbb4a25e490aaed136899ced1e9140e4...005d8f6e8ec057b738adcd08a08b30db0478402d) includes 0.15.47 and adds `reframe`, an explicit-only skill (`/reframe`) that teaches expert terms for what the operator is building, borrows terms from neighboring fields, and rewrites the description with them. It dispatches no workers, so it is copied byte for byte with no adaptation. Upstream also lists it in `poteto-help` (still excluded), the README, and the guide, which stay outside the bundle. Workflow steps, delegation, and worker roles are unchanged.
