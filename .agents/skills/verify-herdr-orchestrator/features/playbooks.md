@@ -10,11 +10,11 @@ Live Pi controller drivers that exercise original pstack playbooks against local
 - `e2e/forge_loop.py`, `design_loop.py`, `perf_loop.py`, `hillclimb_loop.py`, `authoring_loop.py`: Writable PR workflows (Bug fix, Feature, Refactoring, Perf issue, Hillclimb, Authoring a skill) against private fixture repositories.
 - `e2e/babysit_loop.py`: One Babysit `--status-only` check against a private PR chain.
 
-Full scenario inventory, historical receipts, and audit contracts live in [e2e/PLAYBOOKS.md](../../../../e2e/PLAYBOOKS.md). For release adoption checks, prefer [e2e/ADOPTION.md](../../../../e2e/ADOPTION.md).
+Most of these drivers refuse to run unless `skills/pstack-adapter/references/upstream.json` pins revision `e5136d8` (pstack 0.15.25) and the legacy Herdr pane protocol is available. `runtime_loop.py` and the Trace forensics and Prototype scenarios of `playbook_loop.py` are the exceptions. To reproduce the others, check out the receipt's `source_revision` as described in [Rerun a historical scenario](../../../../e2e/PLAYBOOKS.md#rerun-a-historical-scenario). Full scenario inventory, historical receipts, and audit contracts live in [e2e/PLAYBOOKS.md](../../../../e2e/PLAYBOOKS.md). For release adoption checks, prefer [e2e/ADOPTION.md](../../../../e2e/ADOPTION.md).
 
 ## How to get to it (user POV)
 
-Configure an authenticated Pi controller and any worker roles required by the chosen scenario. Run `agent-workers detect`, confirm the caller pane and visible text, and stop other isolated dispatchers in the same workspace. Writable PR drivers additionally require a prepared private fixture repository, an unmerged ready parent PR, and existing `gh` authentication (`GH_CONFIG_DIR` is preserved automatically). `babysit_loop.py` requires Bun and a real stacked PR chain. `runtime_loop.py` requires Node with Inspector and WebSocket support.
+Configure an authenticated Pi controller and any worker roles required by the chosen scenario. Run `agent-workers detect`, confirm the caller pane, and stop other isolated dispatchers in the same workspace. Only `playbook_loop.py` accepts `--caller-text`; the other drivers take `--caller-pane` alone. Writable PR drivers additionally require a prepared private fixture repository, a non-trunk `--base-ref`, and existing `gh` authentication; Feature and Refactoring (`design_loop.py`) also require an unmerged ready `--parent-pr` (`GH_CONFIG_DIR` is preserved automatically). `babysit_loop.py` requires Bun and a real stacked PR chain. `runtime_loop.py` requires Node with Inspector and WebSocket support.
 
 ## Driving it with existing scripts
 
@@ -37,7 +37,7 @@ python3 e2e/pause_pickup.py --controller <configured-pi-worker> \
 
 For writable PR, Runtime, Hillclimb, and Babysit commands and flags, run `<driver> --help` and follow [e2e/PLAYBOOKS.md](../../../../e2e/PLAYBOOKS.md#continuity-and-writable-workflows).
 
-Read each receipt's behavior, stage, workflow, native-audit, and cleanup verdicts separately. Inspect retained worktrees under `handoff/<run>/worktree`, then remove only the exact owned worktree with `git worktree remove` while keeping external receipts.
+Receipt fields differ by driver. Read each one's verdicts and named `checks` separately, including its cleanup checks; `pause_pickup.py`, for example, reports `inventory`, `native_sessions`, `ordered_workflows`, and `checks`. `playbook_loop.py` retains a git worktree under `handoff/<run>/worktree`; inspect it, then remove only that exact worktree with `git worktree remove` while keeping external receipts. `runtime_loop.py` uses a plain target directory in its run directory, and `babysit_loop.py` works in the supplied fixture clone.
 
 ## Gotchas
 

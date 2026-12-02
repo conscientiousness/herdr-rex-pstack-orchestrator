@@ -47,7 +47,7 @@ The printed receipt path is authoritative. Most drivers write a child directory 
 
 ## Cleanup
 
-Drivers clean up only their own subprocesses, panes, or blocks. Verify cleanup in the receipt, and never kill by process name or close unrelated panes. For drivers that retain worktrees, inspect first, then remove the exact printed path with `git worktree remove` while keeping sibling receipts. After teardown, reopen the receipt to confirm cleanup did not delete it, and record any incomplete cleanup.
+Drivers clean up only their own subprocesses, panes, or blocks. Tasks started with a git `--cwd` keep their real task directories under `<main checkout>/.worktrees/.tasks/` after cleanup, linked from the driver's isolated store, and `agent-workers` may add `/.worktrees/` to `.git/info/exclude`. Leave them unless you inspect the exact paths first. Verify cleanup in the receipt, and never kill by process name or close unrelated panes. For drivers that retain worktrees, inspect first, then remove the exact printed path with `git worktree remove` while keeping sibling receipts. After teardown, reopen the receipt to confirm cleanup did not delete it, and record any incomplete cleanup.
 
 ## Helpers
 

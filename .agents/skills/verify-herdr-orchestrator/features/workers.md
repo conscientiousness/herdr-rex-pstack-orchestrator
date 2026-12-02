@@ -6,13 +6,15 @@ Four live-model drivers test `agent-workers` directly (without an AI controller)
 
 ## How to get to it (user POV)
 
-Configure authenticated workers in `workers.toml`, ensure the checkout is trusted, and install Herdr's Pi integration for legacy Pi workers. Run `agent-workers detect` first.
+Run inside Herdr (`HERDR_ENV=1`, plus `HERDR_WORKSPACE_ID` for the review loop and a verified `HERDR_PANE_ID` for setup checks). These drivers inspect legacy panes, so `herdr-core` and a verified `hc` alias must be absent from `PATH`. Configure authenticated workers, ensure the checkout is trusted, and install Herdr's Pi integration for legacy Pi workers. Run `agent-workers detect` first.
+
+`check_workers.py` and `workspace_limits.py` read workers only from `$XDG_CONFIG_HOME/herdr-orchestrator/workers.toml`. They work before and after `migrate-storage` (the old path becomes a link), but not when only `agent-workers/workers.toml` exists.
 
 ## Driving it with existing scripts
 
 ### Six-task review loop
 
-Pick `writer` and two reviewers (`reviewer_a`, `reviewer_b`) with distinct model definitions and two free slots:
+Pick `writer` and two reviewers (`reviewer_a`, `reviewer_b`) whose `(harness, provider, model)` definitions differ (the writer may match either), and two free slots:
 
 ```bash
 python3 e2e/review_loop.py --writer "$writer" \
@@ -43,7 +45,7 @@ python3 e2e/check_workers.py --hot-swap-only \
   --cwd "$repo" --output "$proof" --max-seconds 1200
 ```
 
-This replaces a worker alias while a task is running and removes it while two tasks remain live. Require valid deliveries, unchanged launch snapshots on in-flight tasks, new tasks picking up the replacement, refusal after removal without allocation, unchanged real config, and cleanup.
+This replaces a worker alias while a task is running and removes it while two tasks remain live. The driver exits 0 for both `pass` and `skip`, so require `verdict: "pass"`, `scenario_complete: true`, all assertions `ok`, valid deliveries, unchanged launch snapshots on in-flight tasks, new tasks picking up the replacement, refusal after removal without allocation, unchanged real config, and cleanup.
 
 ## Workspace worker limits
 
@@ -53,7 +55,7 @@ Pick one configured worker:
 python3 e2e/workspace_limits.py --worker "$worker" --output "$proof"
 ```
 
-This creates two temporary workspaces sharing an isolated task store with a two-slot limit per workspace, verifies local refusals, tests legacy records without `workspace_id`, and checks recovery after delivery and cleanup.
+This creates two temporary workspaces sharing an isolated task store with a two-slot limit per workspace, verifies local refusals, tests legacy records without `workspace_id`, and checks recovery after delivery and cleanup. Require `verdict: "pass"` and all assertions `ok`. The malformed-record batch runs only with a distinct `--second-worker`; otherwise `observations.invalid_batch_check.status` is `skipped`, and that subcase is not covered.
 
 ## Gotchas
 
