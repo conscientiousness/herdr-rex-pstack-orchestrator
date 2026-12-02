@@ -19,7 +19,7 @@ git rev-parse HEAD > "$proof/revision.txt"
 git diff --stat > "$proof/working-tree.txt"
 ```
 
-Record the exact command and CLI versions beside the receipt. Model runs need authenticated harnesses and configured workers in `${XDG_CONFIG_HOME:-$HOME/.config}/herdr-orchestrator/workers.toml`. Check actual `harness` and `model` values rather than assuming from worker names. Read [agent-workers](../../../skills/agent-workers/SKILL.md) before any model run.
+Record the exact command and CLI versions beside the receipt. Model runs need authenticated harnesses and configured workers in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-workers/workers.toml` (or the pre-rename `herdr-orchestrator` directory). Check actual `harness` and `model` values rather than assuming from worker names. Read [agent-workers](../../../skills/agent-workers/SKILL.md) before any model run.
 
 ## Doctor
 

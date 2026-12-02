@@ -165,7 +165,7 @@ def main():
             check(f'{name}: task directory lives in the main checkout',
                   real.parent == REPO / '.worktrees/.tasks')
             check(f'{name}: store entry links to it',
-                  (candidate_state / 'herdr-orchestrator/tasks' / row['task_id']).resolve() == real)
+                  (candidate_state / 'agent-workers/tasks' / row['task_id']).resolve() == real)
             check(f'{name}: worker started without a prompt', row['state'] == 'running')
             waited = horch(HORCH, candidate_state, 'wait', row['task_id'], '--config', config,
                            '--max-seconds', '420', timeout=450)[-1]

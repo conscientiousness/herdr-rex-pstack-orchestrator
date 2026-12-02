@@ -38,7 +38,7 @@ class Run:
         self.root = Path(tempfile.mkdtemp(prefix='horch-workspace-limits-', dir=args.output))
         self.env = dict(os.environ, XDG_CONFIG_HOME=str(self.root / 'config'),
                         XDG_STATE_HOME=str(self.root / 'state'))
-        self.store = self.root / 'state/herdr-orchestrator/tasks'
+        self.store = self.root / 'state/agent-workers/tasks'
         self.workspaces = {}
         self.tasks = []
         self.planted = None

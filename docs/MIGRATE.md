@@ -12,9 +12,13 @@ for a coding agent starting with no prior context. Ask it:
 | `pstack-herdr` | `pstack-adapter` |
 
 The worker configuration (`~/.config/herdr-orchestrator/workers.toml`, profiles)
-and the task store keep their paths. Do not move, edit, or delete them. The
-`herdr-orchestrator` strings left in `agent-workers` name those paths and are
-expected.
+and the task store keep their paths during this migration. Do not move, edit,
+or delete them. `agent-workers` keeps reading the `herdr-orchestrator`
+directories until the user moves them with
+[`migrate-storage`](../skills/agent-workers/references/setup.md#storage-directories),
+which the user runs separately after closing every task. The
+`herdr-orchestrator` strings left in `agent-workers` name those legacy paths
+and are expected.
 
 ## Steps for the agent
 
@@ -62,4 +66,6 @@ skills must stay untouched.
    since it may hold local edits.
 6. **Report** each scope's before and after names, the commands run, and any
    manual install left for the user. Tell the user to start a fresh agent
-   session so the new skill names load.
+   session so the new skill names load. If `~/.config/herdr-orchestrator` or
+   `~/.local/state/herdr-orchestrator` is still a directory, tell the user that
+   `agent-workers migrate-storage` can move it after all tasks are closed.

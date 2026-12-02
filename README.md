@@ -78,7 +78,7 @@ reporting back.
 
 ## Configuration
 
-Your agent helps you create `~/.config/herdr-orchestrator/workers.toml` (or the
+Your agent helps you create `~/.config/agent-workers/workers.toml` (or the
 equivalent under `$XDG_CONFIG_HOME`). Start with one worker and choose its agent
 CLI, model, and permissions. Edit the file before starting new tasks to change
 those settings. See [setup and configuration](skills/agent-workers/references/setup.md).
