@@ -505,6 +505,19 @@ It first checks the store layout without workers: a non-git cwd keeps the global
 
 Screens and command logs stay private under `--output`. The public receipt holds only verdicts, phases, versions, and source hashes.
 
+## Storage namespace migration
+
+```bash
+python3 e2e/storage_migration.py --caller-block "$REX_BLOCK" \
+  --caller-text '<unique visible controller text>' --output /var/tmp/horch-storage
+```
+
+Run it from the main checkout in Rex, with a Claude Code controller. It uses fresh XDG config and state roots under `--output` and makes real model calls with a Claude Code worker (default `claude-sonnet-5-5`, effort `low`).
+
+The merge-base `agent-workers` first leaves two closed records in the pre-rename `herdr-orchestrator` directories: a delivered repo task and a `start_failed` task from a non-git cwd. The working-tree `agent-workers` must read both through the fallback without creating `agent-workers` directories, start a real task there, and refuse `migrate-storage` while that task is open without changing either tree. After delivery, `migrate-storage` must move config and state, leave links at the old paths, and report `already_migrated` on a rerun. `list`, `stats`, and `roles --profile` must match their pre-migration output apart from the config directory name, stored absolute paths must still resolve, and the merge-base code must still list every task. A new real task must then deliver with its index in the `agent-workers` store. Separate roots holding both names must fail with `migrate_conflict` and stay byte-identical.
+
+Command logs stay private under `--output`. The public receipt holds only verdicts, phases, versions, and source hashes.
+
 ## Workspace worker limits
 
 ```bash
@@ -587,6 +600,7 @@ The first pass ([migration.json](evidence/migration.json)) passed all 13 checks 
 - [skill-discovery.json](evidence/skill-discovery.json): native Pi/Codex catalog checks and the recorded original `how` invocation, a Pi controller with three explorer tasks and one explainer task.
 - [relocation-e2e.json](evidence/relocation-e2e.json): the historical failing attempt after moving the driver. It failed at initial worker acknowledgement (`not_started` / Herdr `agent_prompt_stalled`), before implementation. Three attempts stopped there. The [subsequent investigation](startup-findings.md) identified the trust-dialog cause; this receipt remains unchanged.
 - [startup-diagnosis.json](evidence/startup-diagnosis.json): sanitized failure, withheld-prompt dialog observation, and successful unchanged-code control after removing the leftover empty directory.
+- [storage-migration.json](evidence/storage-migration.json): 19/19 in 63 seconds with Claude Code 2.1.334, three real Claude Code tasks and one `start_failed` record across the pre-rename fallback, a refused and a completed `migrate-storage`, and a conflict that changed nothing. The first attempt failed only the conflict check: the refusal had created a store lock file, fixed in `34e2dfe`. Source hashes match that commit.
 - [repo-task-dirs.json](evidence/repo-task-dirs.json): 27/27 in 121 seconds with Claude Code 2.1.334. The merge-base `agent-workers` stopped at "Adding a new directory"; repo-local task directories delivered in the main checkout and a linked worktree without any prompt. Source hashes match commit `7201c68`.
 - [pi-startup.json](evidence/pi-startup.json): the fixed guard passed 11/11 checks with a real trust dialog, unchanged trust decisions, fresh explicitly declined-resource work, and confirmed cleanup.
 - [startup-fixed-review.json](evidence/startup-fixed-review.json): a fresh six-task review loop on the fixed horch passed 27/27 in 431 seconds.

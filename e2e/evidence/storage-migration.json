@@ -1,0 +1,113 @@
+{
+  "schema": "horch/storage-migration-e2e/v1",
+  "verdict": "pass",
+  "seconds": 63,
+  "baseline_revision": "8a339af9121b83b1c4671b94b928a90bce2a8dd3",
+  "source_hashes": {
+    "agent-workers.py": "c8ae77171bf964aa7d9bfd565cdef83c00cea5ae6d3de11cd746bc3b46705cd3",
+    "storage_migration.py": "1f53424c9b86edaba7c9ec2f87dfca480aef4728714469615997afde5476d198"
+  },
+  "claude_code": "2.1.334 (Claude Code)",
+  "worker": {
+    "harness": "claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "low"
+  },
+  "phases": [
+    {
+      "phase": "pre-rename repo task",
+      "state": "done"
+    },
+    {
+      "phase": "pre-rename non-git task",
+      "state": "start_failed"
+    },
+    {
+      "phase": "fallback task",
+      "state": "done"
+    },
+    {
+      "phase": "post-migration task",
+      "state": "done"
+    }
+  ],
+  "assertions": [
+    {
+      "name": "pre-rename repo task: worker delivered a valid, checked result",
+      "ok": true
+    },
+    {
+      "name": "pre-rename non-git task stops before submission",
+      "ok": true
+    },
+    {
+      "name": "fallback lists both pre-rename tasks",
+      "ok": true
+    },
+    {
+      "name": "fallback indexes the new task in the old store",
+      "ok": true
+    },
+    {
+      "name": "migrate-storage refuses while a task is open",
+      "ok": true
+    },
+    {
+      "name": "fallback task: worker delivered a valid, checked result",
+      "ok": true
+    },
+    {
+      "name": "migrate-storage moves config and state",
+      "ok": true
+    },
+    {
+      "name": "old paths are links to the new directories",
+      "ok": true
+    },
+    {
+      "name": "rerun reports already_migrated",
+      "ok": true
+    },
+    {
+      "name": "list and stats are unchanged after migration",
+      "ok": true
+    },
+    {
+      "name": "profile resolution is unchanged after migration",
+      "ok": true
+    },
+    {
+      "name": "stored pre-rename absolute paths still resolve",
+      "ok": true
+    },
+    {
+      "name": "pre-rename code still lists every task through the links",
+      "ok": true
+    },
+    {
+      "name": "post-migration task is indexed in the agent-workers store",
+      "ok": true
+    },
+    {
+      "name": "post-migration task: worker delivered a valid, checked result",
+      "ok": true
+    },
+    {
+      "name": "both names present fails with migrate_conflict and changes nothing",
+      "ok": true
+    },
+    {
+      "name": "main checkout status unchanged",
+      "ok": true
+    },
+    {
+      "name": "owned blocks closed",
+      "ok": true
+    },
+    {
+      "name": "source stayed unchanged",
+      "ok": true
+    }
+  ],
+  "problem_category": null
+}
