@@ -26,7 +26,7 @@ for driver in config_profiles run_wait result_fallback startup_guards; do
 done
 ```
 
-`core_backend.py` writes a child directory and reports `verdict: "pass"` with `assertions`. The four targeted drivers report uppercase `verdict: "PASS"` with `passed`, `total`, and `checks[].ok`, including their cleanup check. Require every check true. For `core_backend.py`, verify early-result gating, completed-turn delivery, missing and invalid results, native `blocked`, cancellation, observation-only `wait --recheck`, one-time `submit`, duplicate `submission_unsafe`, and cleanup.
+`core_backend.py` writes a child directory and reports `verdict: "pass"` with `checks`. The four targeted drivers report uppercase `verdict: "PASS"` with `passed`, `total`, and `checks[].ok`, including their cleanup check. Require every check true. For `core_backend.py`, verify early-result gating, completed-turn delivery, missing and invalid results, native `blocked`, cancellation, observation-only `wait --recheck`, one-time `submit`, duplicate `submission_unsafe`, and cleanup.
 
 ## Viewer placement
 
