@@ -314,7 +314,8 @@ def repo_tasks_root(cwd):
             with (common / "info" / "exclude").open("a+", encoding="utf-8") as exclude:
                 exclude.seek(0)
                 text = exclude.read()
-                exclude.write(("" if not text or text.endswith("\n") else "\n") + "/.worktrees/\n")
+                if "/.worktrees/" not in text.splitlines():
+                    exclude.write(("" if not text or text.endswith("\n") else "\n") + "/.worktrees/\n")
         except OSError:
             return None
         if git_output(checkout, "check-ignore", "-q", "--no-index", probe) is None:
@@ -3008,7 +3009,11 @@ def storage_migration_plan():
         base = storage_base(kind)
         old, new = base / LEGACY_STORAGE_NAMESPACE, base / STORAGE_NAMESPACE
         if old.is_symlink():
-            status = "already_migrated"
+            if new.is_dir() and not new.is_symlink() and old.resolve() == new.resolve():
+                status = "already_migrated"
+            else:
+                fail("migrate_conflict", f"{old} is a link that does not point to {new}; "
+                     f"fix or remove {old} by hand, then rerun")
         elif not old.exists():
             status = "absent"
         elif os.path.lexists(new):

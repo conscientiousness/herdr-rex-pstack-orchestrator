@@ -7,9 +7,9 @@ controller. The script makes real model calls with a Claude Code worker.
 1. Store layout (no workers): a non-git cwd keeps the global store; a fresh repo
    gets `/.worktrees/` appended to its exclude file exactly once, on its own
    line; a dangling store link does not break `list`.
-2. Baseline: the merge-base `agent-workers` starts a Claude worker in a linked
-   worktree with a fresh, untrusted state root. Claude stops at "Adding a new
-   directory" and the brief stays unsent.
+2. Baseline: the pinned pre-change `agent-workers` (--baseline, default 60bb7ae)
+   starts a Claude worker in a linked worktree with a fresh, untrusted state
+   root. Claude stops at "Adding a new directory" and the brief stays unsent.
 3. Candidate: the working-tree `agent-workers` runs the same worker twice, once
    in the main checkout and once in the linked worktree. Both deliver without a
    prompt, and their task directories live under `.worktrees/.tasks/`.
@@ -35,6 +35,7 @@ SCRIPTS = REPO / 'skills/agent-workers/scripts'
 HORCH = SCRIPTS / 'agent-workers.py'
 PROBE_FILE = 'skills/agent-workers/scripts/worker_runtime.py'
 PROMPT_TEXT = 'Adding a new directory'
+BASELINE_REVISION = '60bb7ae'  # last main commit before repo-local task directories (#82)
 
 
 def sh(argv, *, cwd=None, env=None, timeout=120):
@@ -54,13 +55,16 @@ def main():
     parser.add_argument('--effort', default='low')
     parser.add_argument('--output', required=True, type=Path, help='private artifact parent outside the repo')
     parser.add_argument('--evidence', type=Path, default=REPO / 'e2e/evidence/repo-task-dirs.json')
+    parser.add_argument('--baseline', default=BASELINE_REVISION,
+                        help='pre-change git revision used for the baseline check')
     args = parser.parse_args()
     if Path.cwd().resolve() != REPO:
         parser.error('run from the main checkout root (the controller cwd)')
     output = args.output.expanduser().resolve()
     if output == REPO or REPO in output.parents:
         parser.error('--output must be outside the repo')
-    claude_projects = json.loads((Path.home() / '.claude.json').read_text()).get('projects', {})
+    claude_json = Path.home() / '.claude.json'
+    claude_projects = json.loads(claude_json.read_text()).get('projects', {}) if claude_json.is_file() else {}
     trusted = [Path(k) for k, v in claude_projects.items() if v.get('hasTrustDialogAccepted')]
     if any(t == output or t in output.parents for t in trusted):
         parser.error('--output must not be under a folder Claude Code already trusts')
@@ -69,7 +73,10 @@ def main():
     config = root / 'workers.toml'
     config.write_text(f'max_active_workers = 2\n[workers.probe]\nharness = "claude"\n'
                       f'model = {json.dumps(args.model)}\neffort = {json.dumps(args.effort)}\n')
-    base = sh(['git', 'merge-base', 'HEAD', 'origin/main'], cwd=REPO).stdout.strip()
+    base_proc = sh(['git', 'rev-parse', '--verify', f'{args.baseline}^{{commit}}'], cwd=REPO)
+    if base_proc.returncode != 0:
+        parser.error(f'unknown --baseline revision: {args.baseline}')
+    base = base_proc.stdout.strip()
     baseline_scripts = root / 'baseline'
     baseline_scripts.mkdir()
     archive = subprocess.run(['git', 'archive', base, 'skills/agent-workers/scripts'], cwd=REPO,

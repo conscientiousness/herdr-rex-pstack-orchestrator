@@ -8,8 +8,6 @@ Four live-model drivers test `agent-workers` directly (without an AI controller)
 
 Run inside Herdr (`HERDR_ENV=1`, plus `HERDR_WORKSPACE_ID` for the review loop and a verified `HERDR_PANE_ID` for setup checks). These drivers inspect legacy panes, so `herdr-core` and a verified `hc` alias must be absent from `PATH`. Configure authenticated workers, ensure the checkout is trusted, and install Herdr's Pi integration for legacy Pi workers. Run `agent-workers detect` first.
 
-`check_workers.py` and `workspace_limits.py` read workers only from `$XDG_CONFIG_HOME/herdr-orchestrator/workers.toml`. They work before and after `migrate-storage` (the old path becomes a link), but not when only `agent-workers/workers.toml` exists.
-
 ## Driving it with existing scripts
 
 ### Six-task review loop
