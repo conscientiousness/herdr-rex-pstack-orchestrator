@@ -3002,22 +3002,29 @@ def herdr_server_version():
         return None
 
 
+def storage_migration_plan():
+    plan = []
+    for kind in ("config", "state"):
+        base = storage_base(kind)
+        old, new = base / LEGACY_STORAGE_NAMESPACE, base / STORAGE_NAMESPACE
+        if old.is_symlink():
+            status = "already_migrated"
+        elif not old.exists():
+            status = "absent"
+        elif os.path.lexists(new):
+            fail("migrate_conflict", f"both {old} and {new} exist; merge them by hand, "
+                 f"remove {old}, then rerun")
+        else:
+            status = "pending"
+        plan.append((kind, old, new, status))
+    return plan
+
+
 def cmd_migrate_storage(args):
+    # Refuse a conflict before the store lock creates a lock file.
+    storage_migration_plan()
     with task_store_lock():
-        plan = []
-        for kind in ("config", "state"):
-            base = storage_base(kind)
-            old, new = base / LEGACY_STORAGE_NAMESPACE, base / STORAGE_NAMESPACE
-            if old.is_symlink():
-                status = "already_migrated"
-            elif not old.exists():
-                status = "absent"
-            elif os.path.lexists(new):
-                fail("migrate_conflict", f"both {old} and {new} exist; merge them by hand, "
-                     f"remove {old}, then rerun")
-            else:
-                status = "pending"
-            plan.append((kind, old, new, status))
+        plan = storage_migration_plan()
         open_tasks = [task_id for task_id in all_task_ids() if not load_state(task_dir(task_id))["closed"]]
         if open_tasks:
             fail("tasks_open", f"close these tasks before migrating: {', '.join(open_tasks)}")
