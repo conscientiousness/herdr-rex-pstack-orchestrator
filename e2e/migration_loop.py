@@ -104,9 +104,10 @@ def main():
             "global_stays_core_only": "pstack-adapter" not in glob,
             "unrelated_skill_kept": "house-style" in proj,
             "workers_toml_unchanged": hashlib.sha256(config.read_bytes()).hexdigest() == config_sha,
-            "new_adapter_has_cleanup_rule": "## Finish a workflow" in
-                (project / ".agents/skills/pstack-adapter/SKILL.md").read_text()
-                if (project / ".agents/skills/pstack-adapter/SKILL.md").exists() else False,
+            # The guide installs from main, so the adapter must match main's copy.
+            "new_adapter_matches_main": (project / ".agents/skills/pstack-adapter/SKILL.md").exists()
+                and (project / ".agents/skills/pstack-adapter/SKILL.md").read_bytes()
+                == (ROOT / "skills/pstack-adapter/SKILL.md").read_bytes(),
         }
         evidence = {
             "scenario": "cold-start agent migration via docs/MIGRATE.md",

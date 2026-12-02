@@ -6,7 +6,7 @@ Two focused live-model drivers for legacy Herdr Pi edge cases: rejecting missing
 
 ## How to get to it (user POV)
 
-Use authenticated Pi workers on legacy Herdr with Herdr's Pi integration installed. Run `agent-workers detect` first. See [e2e/startup-findings.md](../../../../e2e/startup-findings.md) for background on Pi trust dialogs.
+Run inside Herdr (`HERDR_ENV=1`) with authenticated Pi workers and Herdr's Pi integration installed. Both drivers need the legacy lane: `herdr-core` and a verified `hc` alias must be absent from `PATH` ([e2e/README.md](../../../../e2e/README.md#verify-the-preferred-core-backend)). Run `agent-workers detect` first. See [e2e/startup-findings.md](../../../../e2e/startup-findings.md) for background on Pi trust dialogs.
 
 ## Driving it with existing scripts
 
@@ -17,7 +17,7 @@ python3 e2e/pi_preflight.py --pi "$pi_a" --pi "$pi_b" --other "$other" \
   --cwd "$repo" --output "$proof"
 ```
 
-Uses an isolated empty `PI_CODING_AGENT_DIR` without uninstalling your integration. Require immediate rejection before allocation, successful non-Pi and normal Pi deliveries, unchanged user settings, and pane cleanup.
+Uses an isolated empty `PI_CODING_AGENT_DIR` without uninstalling your integration. Require immediate rejection before allocation, successful non-Pi and normal Pi deliveries, unchanged hashes of the Pi integration extension and selected `workers.toml`, and pane cleanup.
 
 Project trust dialog check (needs a Pi 1.1.0+ worker without `--approve` or `--no-approve`, one free slot, and an untrusted output parent):
 
@@ -25,7 +25,7 @@ Project trust dialog check (needs a Pi 1.1.0+ worker without `--approve` or `--n
 python3 e2e/pi_startup.py --worker "$pi_worker" --output "$proof"
 ```
 
-The intentional startup block takes the full 90-second startup budget. The driver then runs a run-local `--no-approve` worker to confirm delivery. Require preserved dialog, unchanged trust, delivery, and pane cleanup.
+The intentional startup block can use up to the 90-second startup budget. The receipt shows the brief was withheld through `start_failed`, a null `baseline_seq`, and no result; it does not record `submission`. The driver then runs a run-local `--no-approve` worker to confirm delivery. Require preserved dialog, unchanged trust, delivery, and pane cleanup.
 
 ## Gotchas
 

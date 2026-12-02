@@ -6,7 +6,7 @@ Deterministic checks for `herdr-core` task lifecycle, startup recovery, duplicat
 
 ## How to get to it (user POV)
 
-Install Python 3.11 or later and `herdr-core`. Confirm `herdr-core --version` works. Each driver creates its own `HC_SESSION` and XDG paths and leaves user config, trust, and running sessions untouched. Keep `--output` outside the checkout.
+Install Python 3.11 or later and `herdr-core`. Confirm `herdr-core --version` works. `startup_guards.py` also requires `rex`. Each driver creates its own `HC_SESSION` and XDG paths and leaves user config, trust, and running sessions untouched. `core_backend.py` keeps `AGENT_WORKERS_CONFIG` and `AGENT_WORKERS_PROFILE` from the environment, so unset both before running it. Keep `--output` outside the checkout.
 
 ## Driving it with existing scripts
 
@@ -17,16 +17,16 @@ python3 e2e/core_backend.py --horch skills/agent-workers/scripts/agent-workers.p
   --output "$proof" --core-only
 ```
 
-Targeted deterministic feature drivers (run only the one matching your change):
+Targeted deterministic feature drivers (run only the one matching your change). Each writes `evidence.json` directly into `--output`, so give each its own directory:
 
 ```bash
-python3 e2e/config_profiles.py --output "$proof"
-python3 e2e/run_wait.py --output "$proof"
-python3 e2e/result_fallback.py --output "$proof"
-python3 e2e/startup_guards.py --output "$proof"
+for driver in config_profiles run_wait result_fallback startup_guards; do
+  mkdir -p "$proof/$driver"
+  python3 "e2e/$driver.py" --output "$proof/$driver"
+done
 ```
 
-Read each printed `evidence.json` and require `verdict: "pass"`, all assertions true, and clean teardown. For `core_backend.py`, verify early-result gating, completed-turn delivery, missing and invalid results, native `blocked`, cancellation, observation-only `wait --recheck`, one-time `submit`, duplicate `submission_unsafe`, and cleanup.
+`core_backend.py` writes a child directory and reports `verdict: "pass"` with `checks`. The four targeted drivers report uppercase `verdict: "PASS"` with `passed`, `total`, and `checks[].ok`, including their cleanup check. Require every check true. For `core_backend.py`, verify early-result gating, completed-turn delivery, missing and invalid results, native `blocked`, cancellation, observation-only `wait --recheck`, one-time `submit`, duplicate `submission_unsafe`, and cleanup.
 
 ## Viewer placement
 
@@ -42,6 +42,6 @@ This runs all core lifecycle checks plus live viewer attachment in an owned, unf
 ## Gotchas
 
 - These drivers use deterministic fixtures. They do not verify real model execution, harness authentication, trust prompts, or legacy Herdr runtime.
-- `startup_guards.py` also checks Rex `--caller-text` unwrapping if `rex` is available.
+- `startup_guards.py` refuses to run without both `herdr-core` and `rex`, and starts its own Rex server to check `--caller-text` unwrapping.
 - Never restart or upgrade the user's running `herdr-core` instance for verification.
 - See [e2e/README.md](../../../../e2e/README.md#verify-the-preferred-core-backend) for detailed check inventories.

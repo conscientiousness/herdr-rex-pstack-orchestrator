@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-Install the committed `skills/` bundle into a disposable project, delete the temporary source copy, and verify installed file hashes, Claude Code links, explicit-only `agents/openai.yaml` policies, and live Pi and Codex skill catalogs. Complete project removal has a separate [adoption procedure](../../../../e2e/ADOPTION.md#verify-complete-project-removal).
+Install the committed `skills/` bundle into a disposable project, delete the temporary source copy, and verify installed file hashes, Claude Code entry contents, explicit-only `agents/openai.yaml` policies, and live Pi and Codex skill catalogs. Complete project removal has a separate [adoption procedure](../../../../e2e/ADOPTION.md#verify-complete-project-removal).
 
 ## How to get to it (user POV)
 
@@ -29,7 +29,7 @@ python3 e2e/skill_catalogs.py "$scratch/consumer" > "$proof/catalog-result.json"
 cat "$proof/catalog-result.json"
 ```
 
-Read the printed `evidence` JSON path. Require `verdict: "pass"`, `all_files_preserved`, `claude_entries`, `explicit_only_openai_policy` (all 56 explicit-only skills carry `agents/openai.yaml` with `allow_implicit_invocation: false`), `pi_catalog`, `codex_catalog`, and `codex_no_errors`. Use `--installation-only` when Pi and Codex CLIs are absent (as in CI).
+Read the printed `evidence` JSON path. Require `verdict: "pass"` and these `checks`: `installed_catalog`, `all_files_preserved`, `claude_entries`, `explicit_only_openai_policy` (every skill whose frontmatter is explicit-only carries `agents/openai.yaml` with `allow_implicit_invocation: false`; the receipt lists them in `explicit_only_skills`), `pi_catalog`, `codex_catalog`, and `codex_no_errors`. Use `--installation-only` when Pi and Codex CLIs are absent (as in CI); that mode stops before the last three checks, so they are absent from its receipt.
 
 For a remote-install check, pass the GitHub `tree/<commit>/skills` URL in place of `$scratch/source` and record the commit with the receipt.
 
