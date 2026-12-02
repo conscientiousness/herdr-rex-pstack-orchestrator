@@ -25,7 +25,7 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
 
    Auto-approval can still deny an action, and startup trust dialogs are separate from tool approvals.
 4. Ask for `max_active_workers` (default 4) and `notify_after_minutes` (default 180).
-   The controller needs access to `~/.config/herdr-orchestrator/`, `~/.local/state/herdr-orchestrator/`, and local Rex or Herdr Unix sockets. With Claude Code modes other than `--permission-mode auto`, add both directories to `permissions.additionalDirectories`. In sandboxed controllers such as `agy` or Codex, rerun `agent-workers` outside the sandbox if a call fails with `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors.
+   The controller needs access to `~/.config/herdr-orchestrator/`, `~/.local/state/herdr-orchestrator/`, the worker repo's `.worktrees/.tasks/`, and local Rex or Herdr Unix sockets. With Claude Code modes other than `--permission-mode auto`, add the first two directories to `permissions.additionalDirectories`. In sandboxed controllers such as `agy` or Codex, rerun `agent-workers` outside the sandbox if a call fails with `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors.
 5. Write `~/.config/herdr-orchestrator/workers.toml` (or `$XDG_CONFIG_HOME/herdr-orchestrator/workers.toml`) based on [workers.example.toml](workers.example.toml), then show the file to the user.
 6. Run `agent-workers check --cwd <worker-dir>` with caller options to verify delivery. For legacy Herdr Pi workers, install the integration first with `herdr integration install pi`. On any `ok: false` row, read `message`, inspect the terminal per [Problems](../SKILL.md#problems), and inform the user. After they clear a dialog, close the check task and rerun `agent-workers check <worker>`.
 
@@ -53,11 +53,7 @@ If no unique terminal can be confirmed, report the candidates and stop dispatch.
 When a harness blocks on startup, `agent-workers` leaves the brief unsent (`state: "start_failed"`, `submission: "not_sent"`) and keeps the terminal open for inspection.
 
 - **Codex:** "Trust this folder?" per untrusted git root. Worktrees of a trusted repo inherit trust, but nested repos do not. Codex also runs with `--no-daemon`, and conflicting daemon flags in `args` fail.
-- **Claude Code:** First-time folder trust, external `CLAUDE.md` `@` import prompts, and per-task `--add-dir` prompts ("Adding a new directory"). Trust the shared tasks directory once per machine so every task directory underneath it is covered:
-  ```bash
-  mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-orchestrator/tasks"
-  ```
-  Start `claude` in that directory, accept trust, and run `/exit`.
+- **Claude Code:** First-time folder trust and external `CLAUDE.md` `@` import prompts. Each task directory is passed with `--add-dir`, and Claude asks "Adding a new directory" for any directory outside a trusted folder. When `--cwd` is in a git repository, `agent-workers` therefore places the task directory at `<main checkout>/.worktrees/.tasks/<task-id>`, which the trusted checkout already covers. For a `--cwd` outside git, the task directory stays in `~/.local/state/herdr-orchestrator/tasks/`, and that directory must be trusted once per machine (start `claude` there, accept trust, and run `/exit`).
 - **Pi:** "Trust project folder?" whenever an untrusted directory or ancestor contains project resources (even an empty `.agents/skills`). Trust is path-based and ignores git worktree links, so create worktrees inside the trusted main checkout. Only the user may add `--approve` or `--no-approve` to `args`.
 - **Antigravity CLI (`agy`):** Project trust prompts report persistent native `blocked` (brief startup sign-in `blocked` states are tolerated before failing). Modal banners showing `esc to dismiss` without a visible framed `>` input prompt can intercept input while `agy` reports `idle`, so `agent-workers` keeps the brief unsent; non-modal inline `esc to dismiss` notices above the active `>` prompt do not block submission. Workers should always write outputs inside the task directory or workspace, never inside `agy`'s artifact directory.
 - **First run on a new machine:** Start each harness once by hand in a trusted checkout and let startup finish (Pi downloads `fd` and `ripgrep` on first launch).
@@ -66,7 +62,7 @@ After the user clears a startup dialog on Rex or core, use `agent-workers wait <
 
 ## Worktree placement
 
-Create each concurrent writer's worktree inside the trusted main checkout and exclude `.worktrees/` locally:
+Create each concurrent writer's worktree inside the trusted main checkout and exclude `.worktrees/` locally. `agent-workers` adds `/.worktrees/` to `.git/info/exclude` itself before it creates the first task directory in a repository; the commands below do the same for a manual worktree:
 
 ```bash
 root=$(git rev-parse --show-toplevel)
@@ -82,7 +78,7 @@ wt="$root/.worktrees/<name>"
   git branch -d <branch>
 ```
 
-Without `--force`, `git worktree remove` deletes ignored files silently, so check `--ignored` first. If `git status` prints anything, keep the worktree and report its path. Keep the branch if `git branch -d` refuses.
+Without `--force`, `git worktree remove` deletes ignored files silently, so check `--ignored` first. Never remove `.worktrees/.tasks/`; it holds the task records that `wait`, `list`, and `stats` read. If `git status` prints anything, keep the worktree and report its path. Keep the branch if `git branch -d` refuses.
 
 ## Configuration
 

@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 handoff/
+/.worktrees/
 .commandcode/
 .archify/
 assets/*.delivery.json
@@ -34,6 +35,8 @@ e2e/evidence/*
 !e2e/pi_preflight.py
 !e2e/skill_catalogs.py
 !e2e/evidence/skill-discovery.json
+!e2e/repo_task_dirs.py
+!e2e/evidence/repo-task-dirs.json
 !e2e/evidence/pi-preflight.json
 !e2e/evidence/pi-controller.json
 !e2e/evidence/controller-e2e.json

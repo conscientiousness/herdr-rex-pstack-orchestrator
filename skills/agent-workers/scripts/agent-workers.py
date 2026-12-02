@@ -274,6 +274,70 @@ def task_dir(task_id):
     return tasks_root() / task_id
 
 
+REPO_TASKS_DIR = Path(".worktrees") / ".tasks"
+
+
+def git_output(cwd, *args):
+    try:
+        done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def repo_tasks_root(cwd):
+    """Return an ignored task root inside cwd's main checkout, or None.
+
+    Harnesses trust the checkout, so task directories below it need no
+    per-directory trust prompt (Claude Code asks for every new --add-dir).
+    """
+    common = git_output(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common or Path(common).name != ".git":
+        return None
+    common = Path(common)
+    checkout = common.parent
+    probe = str(REPO_TASKS_DIR / "t-000000")
+    if git_output(checkout, "check-ignore", "-q", "--no-index", probe) is None:
+        try:
+            (common / "info").mkdir(exist_ok=True)
+            with (common / "info" / "exclude").open("a+", encoding="utf-8") as exclude:
+                exclude.seek(0)
+                text = exclude.read()
+                exclude.write(("" if not text or text.endswith("\n") else "\n") + "/.worktrees/\n")
+        except OSError:
+            return None
+        if git_output(checkout, "check-ignore", "-q", "--no-index", probe) is None:
+            return None
+    return checkout / REPO_TASKS_DIR
+
+
+def reserve_task_dir(cwd):
+    """Pick an unused task ID and its real directory. Call under task_store_lock."""
+    local = repo_tasks_root(cwd)
+    while True:
+        task_id = "t-" + secrets.token_hex(3)
+        directory = (local or tasks_root()) / task_id
+        if (not os.path.lexists(tasks_root() / task_id)
+                and not os.path.lexists(directory)):
+            return task_id, directory
+
+
+def make_task_dir(task_id, directory):
+    """Create the real task directory and, if it lives in a repo, its store link."""
+    link = tasks_root() / task_id
+    directory.mkdir(parents=True)
+    if directory != link:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(directory, target_is_directory=True)
+
+
+def discard_task_dir(task_id, directory):
+    link = tasks_root() / task_id
+    if directory != link and link.is_symlink():
+        link.unlink()
+    shutil.rmtree(directory, ignore_errors=True)
+
+
 def worker_label(worker, harness):
     return f"{worker} · {HARNESSES[harness].label}"
 
@@ -1637,11 +1701,7 @@ def start_rex_task(config, worker_name, brief_text, cwd, skip_if_full, caller):
                 return None
             fail("worker_limit", f"Rex session {context['session']} has {active} reserved tasks; "
                  f"max_active_workers = {config['max_active_workers']}; invalid tasks: {invalid}")
-        task_id = "t-" + secrets.token_hex(3)
-        directory = task_dir(task_id)
-        while directory.exists():
-            task_id = "t-" + secrets.token_hex(3)
-            directory = task_dir(task_id)
+        task_id, directory = reserve_task_dir(cwd)
         nonce = secrets.token_hex(8)
         agent = "horch-" + task_id[2:]
         argv = native_launch_args(worker, directory, "Rex")
@@ -1654,7 +1714,7 @@ def start_rex_task(config, worker_name, brief_text, cwd, skip_if_full, caller):
                 "result_path": str(directory / "result.json"), "agent": agent,
                 "pane_id": binding["label"], "argv": argv, "created_at": iso_now(), "backend": binding,
                 "workspace_id": context["session"], "controller_verification": caller["controller_verification"]}
-        directory.mkdir(parents=True)
+        make_task_dir(task_id, directory)
         write_brief(directory, brief_text, task_id, nonce)
         state = default_state()
         state.update(state="starting", submission="not_sent")
@@ -1711,11 +1771,7 @@ def start_core_task(config, worker_name, brief_text, cwd, skip_if_full, caller_p
                 return None
             fail("worker_limit", f"core session {binding['session']} has {active} reserved tasks; "
                  f"max_active_workers = {config['max_active_workers']}; invalid tasks: {invalid}")
-        task_id = "t-" + secrets.token_hex(3)
-        directory = task_dir(task_id)
-        while directory.exists():
-            task_id = "t-" + secrets.token_hex(3)
-            directory = task_dir(task_id)
+        task_id, directory = reserve_task_dir(cwd)
         nonce = secrets.token_hex(8)
         argv = native_launch_args(worker, directory, "core")
         binding = dict(binding, terminal="horch-" + task_id[2:], name="horch-" + task_id[2:], nonce=nonce)
@@ -1729,7 +1785,7 @@ def start_core_task(config, worker_name, brief_text, cwd, skip_if_full, caller_p
         if caller:
             task["workspace_id"] = caller["workspace_id"]
             task["controller_verification"] = caller["controller_verification"]
-        directory.mkdir(parents=True)
+        make_task_dir(task_id, directory)
         write_brief(directory, brief_text, task_id, nonce)
         write_json(directory / "task.json", task)
         state = default_state()
@@ -1833,26 +1889,20 @@ def start_legacy_task(config, worker_name, brief_text, cwd, skip_if_full, caller
                 f"{active} active tasks, max_active_workers = {max_active}{guidance}",
             )
 
-        root = tasks_root()
-        taken = {d.name for d in root.iterdir()} if root.is_dir() else set()
-        while True:
-            task_id = "t-" + secrets.token_hex(3)
-            if task_id not in taken:
-                break
+        task_id, directory = reserve_task_dir(cwd)
         agent = "horch-" + task_id[2:]
         nonce = secrets.token_hex(8)
 
-        directory = root / task_id
-        directory.mkdir(parents=True)
+        make_task_dir(task_id, directory)
         try:
             write_brief(directory, brief_text, task_id, nonce)
         except BaseException:
-            shutil.rmtree(directory, ignore_errors=True)
+            discard_task_dir(task_id, directory)
             raise
         try:
             pane_id, tab_id = place_pane(caller["workspace_id"], cwd, caller["tab_id"], owned_tabs)
         except BaseException as exc:
-            shutil.rmtree(directory, ignore_errors=True)
+            discard_task_dir(task_id, directory)
             print(f"warning: pane placement failed: {exc}; an empty pane may exist "
                   "after an ambiguous placement failure", file=sys.stderr)
             raise
@@ -1898,7 +1948,7 @@ def start_legacy_task(config, worker_name, brief_text, cwd, skip_if_full, caller
                     print(f"warning: cannot preserve task {task_id} for pane {pane_id}: "
                           f"{recovery_error}", file=sys.stderr)
             else:
-                shutil.rmtree(directory, ignore_errors=True)
+                discard_task_dir(task_id, directory)
             raise
         label_worker_pane(pane_id, worker_name, worker["harness"])
 
