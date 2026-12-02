@@ -5,16 +5,16 @@ Run from the main checkout of this repository inside Rex, from a Claude Code
 controller. The script makes real model calls with a Claude Code worker and
 uses fresh XDG config and state roots under --output.
 
-1. The merge-base `agent-workers` (pre-rename namespace) leaves two closed
-   records: a delivered repo task (store link) and a start_failed global task
-   from a non-git cwd.
+1. The pinned pre-rename `agent-workers` (--baseline, default 8a339af) leaves
+   two closed records: a delivered repo task (store link) and a start_failed
+   global task from a non-git cwd.
 2. The working-tree `agent-workers` reads the old config and store without
    creating `agent-workers` directories, and starts a real task there.
    `migrate-storage` refuses while that task is open and moves nothing.
 3. After delivery, `migrate-storage` moves both directories, leaves links at
    the old paths, and a rerun reports `already_migrated`. `list`, `stats`, and
    profile resolution match their pre-migration output, stored old absolute
-   paths still resolve, and the merge-base code still lists every task.
+   paths still resolve, and the baseline code still lists every task.
 4. A new real task delivers with its index in the `agent-workers` store.
 5. Separate roots holding both names make `migrate-storage` fail with
    `migrate_conflict` and change nothing.
@@ -39,6 +39,7 @@ SCRIPTS = REPO / 'skills/agent-workers/scripts'
 HORCH = SCRIPTS / 'agent-workers.py'
 OLD, NEW = 'herdr-orchestrator', 'agent-workers'
 PROBE_FILE = 'skills/agent-workers/scripts/worker_runtime.py'
+BASELINE_REVISION = '8a339af'  # last main commit before storage rename (#83)
 
 
 def sh(argv, *, cwd=None, env=None, timeout=120):
@@ -67,12 +68,19 @@ def main():
     parser.add_argument('--effort', default='low')
     parser.add_argument('--output', required=True, type=Path, help='private artifact parent outside the repo')
     parser.add_argument('--evidence', type=Path, default=REPO / 'e2e/evidence/storage-migration.json')
+    parser.add_argument('--baseline', default=BASELINE_REVISION,
+                        help='pre-rename git revision used for the baseline check')
     args = parser.parse_args()
     if Path.cwd().resolve() != REPO:
         parser.error('run from the main checkout root (the controller cwd)')
     output = args.output.expanduser().resolve()
     if output == REPO or REPO in output.parents:
         parser.error('--output must be outside the repo')
+    claude_json = Path.home() / '.claude.json'
+    claude_projects = json.loads(claude_json.read_text()).get('projects', {}) if claude_json.is_file() else {}
+    trusted = [Path(k) for k, v in claude_projects.items() if v.get('hasTrustDialogAccepted')]
+    if any(t == output or t in output.parents for t in trusted):
+        parser.error('--output must not be under a folder Claude Code already trusts')
     output.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='horch-storage-', dir=output))
     config_home, state_home = root / 'config', root / 'state'
@@ -81,7 +89,10 @@ def main():
     (config_home / OLD).mkdir(parents=True)
     (config_home / OLD / 'workers.toml').write_text('max_active_workers = 2\n' + worker)
     (config_home / OLD / 'workers.alt.toml').write_text('max_active_workers = 1\n' + worker)
-    base = sh(['git', 'merge-base', 'HEAD', 'origin/main'], cwd=REPO).stdout.strip()
+    base_proc = sh(['git', 'rev-parse', '--verify', f'{args.baseline}^{{commit}}'], cwd=REPO)
+    if base_proc.returncode != 0:
+        parser.error(f'unknown --baseline revision: {args.baseline}')
+    base = base_proc.stdout.strip()
     archive = subprocess.run(['git', 'archive', base, 'skills/agent-workers/scripts'], cwd=REPO,
                              capture_output=True, check=True).stdout
     (root / 'baseline').mkdir()

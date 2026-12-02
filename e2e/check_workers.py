@@ -911,7 +911,9 @@ def main():
         parser.error('require two distinct workers, an existing cwd and a positive cap')
     if args.output == REPO or REPO in args.output.parents:
         parser.error('--output must be outside checkout')
-    cfg = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'herdr-orchestrator/workers.toml'
+    sys.path.insert(0, str(HORCH.parent))
+    import horch
+    cfg = horch.config_path()
     args.source_config = cfg.expanduser().resolve()
     config_hash = None
     workers = {}

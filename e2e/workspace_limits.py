@@ -391,7 +391,9 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     if args.output == repo or repo in args.output.parents or not args.cwd.is_dir() or args.max_seconds < 1:
         parser.error('require an existing cwd, positive cap, and output outside repository')
-    cfg = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'herdr-orchestrator/workers.toml'
+    sys.path.insert(0, str(HORCH.parent))
+    import horch
+    cfg = horch.config_path()
     worker = tomllib.loads(cfg.read_text()).get('workers', {}).get(args.worker)
     if not worker:
         parser.error('--worker must exist in workers.toml')

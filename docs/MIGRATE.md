@@ -48,8 +48,10 @@ skills must stay untouched.
    Add `-g` for the global scope. `<agents>` repeats `-a` for each agent the old
    entry listed, as lowercase hyphenated IDs (`Claude Code` -> `claude-code`,
    `Antigravity CLI` -> `antigravity-cli`, `Codex` -> `codex`, `Pi` -> `pi`).
-   When the source is a local checkout, run `git -C <checkout> pull --ff-only`
-   and install from `<checkout>/skills` instead.
+   When the source is a local checkout on a branch, run
+   `git -C <checkout> pull --ff-only` and install from `<checkout>/skills`
+   instead; if it is on a detached HEAD or cannot fast-forward, install from
+   the GitHub source above without altering the checkout.
 3. **Remove the old names** from the same scope, listing only old names that
    step 1 found: `npx skills@latest remove herdr-orchestrator pstack-herdr -y`
    (add `-g` for global). Omit `-a`: selecting agents leaves shared copies.
