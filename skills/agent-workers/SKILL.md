@@ -37,7 +37,7 @@ python3 <skill-dir>/scripts/agent-workers.py run <worker> --brief <file> --cwd <
 ```
 
 - **Profiles:** Pass the same `--profile <name>` (`workers.<name>.toml`) or `--config <path>` across the workflow. If the file is missing outside a sandbox, fail and never fall back to `workers.toml`.
-- **Sandboxed controllers:** `agent-workers` reads `~/.config/herdr-orchestrator/`, writes `~/.local/state/herdr-orchestrator/`, and uses local Rex or Herdr sockets. In `agy` or Codex, rerun outside the sandbox (such as `BypassSandbox: true`) on `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors before treating setup or Rex/Herdr as broken.
+- **Sandboxed controllers:** `agent-workers` reads `~/.config/herdr-orchestrator/`, writes `~/.local/state/herdr-orchestrator/` and the worker repo's `.worktrees/.tasks/`, and uses local Rex or Herdr sockets. In `agy` or Codex, rerun outside the sandbox (such as `BypassSandbox: true`) on `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors before treating setup or Rex/Herdr as broken.
 - **Caller context:** Inside Rex or Herdr, pass `--caller-text '<16+ unique visible chars>'` from an untruncated visible snippet (such as the left side of the status line or a unique phrase in the current turn; avoid the right edge of a narrow status bar). Add `--caller-block` or `--caller-pane` if ambiguous, and never guess from focus ([setup.md#caller-context](references/setup.md#caller-context)).
 
 ## Delegate and verify
@@ -66,4 +66,4 @@ Inspect task state, `submission`, and the terminal ([lifecycle.md#problem-recove
 - [setup.md](references/setup.md): Interactive setup, permission flags, caller context, startup dialogs, and worktree commands.
 - [lifecycle.md](references/lifecycle.md): Task states, `wait` semantics, terminal inspection, and capacity scopes.
 - [stats.md](references/stats.md): Reading `agent-workers stats` before editing `workers.toml`.
-- [workers.example.toml](references/workers.example.toml): Starter config (state lives under `$XDG_STATE_HOME/herdr-orchestrator/tasks/`).
+- [workers.example.toml](references/workers.example.toml): Starter config (task directories live under `<main checkout>/.worktrees/.tasks/`, linked from `$XDG_STATE_HOME/herdr-orchestrator/tasks/`).

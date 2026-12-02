@@ -492,6 +492,19 @@ After the existing scenario, the driver configures an unused worker without runn
 
 The [setup-check receipt](evidence/check-workers.json) records a fresh 44/44 pass in 49.602 seconds with real `gpt` and `glm` Pi workers, Herdr CLI 0.9.5 and server 0.9.5, including the `horch stats` phase and a worker closed while running. Its source hashes match commit `af4f81e`. On the real task store, the first `stats` version counted 28 tasks closed before delivery as running problems; they are now reported separately.
 
+## Repo-local task directories
+
+```bash
+python3 e2e/repo_task_dirs.py --caller-block "$REX_BLOCK" \
+  --caller-text '<unique visible controller text>' --output /var/tmp/horch-repo-tasks
+```
+
+Run it from the main checkout in Rex, with a Claude Code controller. `--output` must be outside the repo and outside every folder Claude Code trusts, so each run gets a fresh, untrusted state root. The driver makes real model calls with a Claude Code worker (default `claude-sonnet-5-5`, effort `low`).
+
+It first checks the store layout without workers: a non-git cwd keeps the global store, a fresh repo gets `/.worktrees/` appended to `.git/info/exclude` once on its own line, and a dangling store link does not break `list`. It then runs the merge-base `agent-workers` in a linked worktree and requires Claude Code to stop at "Adding a new directory" with the brief unsent. Finally it runs the working-tree `agent-workers` in the main checkout and in the linked worktree. Both workers must start without the prompt, deliver a valid result with a checked answer, and keep their task directories ignored under `.worktrees/.tasks/`. The main checkout and fixture worktree must stay unchanged, and the driver closes its blocks and removes its worktree.
+
+Screens and command logs stay private under `--output`. The public receipt holds only verdicts, phases, versions, and source hashes.
+
 ## Workspace worker limits
 
 ```bash
@@ -574,6 +587,7 @@ The first pass ([migration.json](evidence/migration.json)) passed all 13 checks 
 - [skill-discovery.json](evidence/skill-discovery.json): native Pi/Codex catalog checks and the recorded original `how` invocation, a Pi controller with three explorer tasks and one explainer task.
 - [relocation-e2e.json](evidence/relocation-e2e.json): the historical failing attempt after moving the driver. It failed at initial worker acknowledgement (`not_started` / Herdr `agent_prompt_stalled`), before implementation. Three attempts stopped there. The [subsequent investigation](startup-findings.md) identified the trust-dialog cause; this receipt remains unchanged.
 - [startup-diagnosis.json](evidence/startup-diagnosis.json): sanitized failure, withheld-prompt dialog observation, and successful unchanged-code control after removing the leftover empty directory.
+- [repo-task-dirs.json](evidence/repo-task-dirs.json): 27/27 in 121 seconds with Claude Code 2.1.334. The merge-base `agent-workers` stopped at "Adding a new directory"; repo-local task directories delivered in the main checkout and a linked worktree without any prompt. Source hashes match commit `7201c68`.
 - [pi-startup.json](evidence/pi-startup.json): the fixed guard passed 11/11 checks with a real trust dialog, unchanged trust decisions, fresh explicitly declined-resource work, and confirmed cleanup.
 - [startup-fixed-review.json](evidence/startup-fixed-review.json): a fresh six-task review loop on the fixed horch passed 27/27 in 431 seconds.
 - [controller-audit-initial.json](evidence/controller-audit-initial.json): the first new Codex-controller run completed all six tasks and passed outcome/cleanup checks, but its initial transcript auditor mistook a literal brief-writing heredoc for reading results. That failing receipt is preserved. Corrections distinguish writes from reads and map real tool outputs to their process handles.

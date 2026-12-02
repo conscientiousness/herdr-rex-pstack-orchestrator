@@ -67,6 +67,7 @@ jobs:
           python e2e/startup_guards.py --help
           python e2e/result_fallback.py --help
           python e2e/skill_catalogs.py --help
+          python e2e/repo_task_dirs.py --help
       - name: Check relative Markdown links
         run: python scripts/check_links.py
       - name: Parse example configuration

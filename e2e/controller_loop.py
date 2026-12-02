@@ -619,8 +619,9 @@ initial_revision and final_revision for cross-checking.
                    and set(actual[1:3]) == set(self.args.reviewer) and set(actual[4:6]) == set(self.args.reviewer))
         self.check('delivered_and_closed_before_cleanup', all(s.get('state') == 'done' and s.get('closed') is True for _, s in rows))
         for t, _ in rows:
-            self.check('isolated_task_paths', Path(t['task_dir']).resolve() == self.root / t['task_id']
-                       and Path(t['result_path']).resolve() == self.root / t['task_id'] / 'result.json'
+            # Repo-local task directories are reached through the isolated store's link.
+            self.check('isolated_task_paths', Path(t['task_dir']).resolve() == (self.root / t['task_id']).resolve()
+                       and Path(t['result_path']).resolve() == (self.root / t['task_id'] / 'result.json').resolve()
                        and t.get('cwd') == str(self.worktree)
                        and t.get('model') == self.args.specs[t['worker']]['model'])
             result = fixture.json_file(t['result_path'])
