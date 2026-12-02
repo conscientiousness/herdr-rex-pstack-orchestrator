@@ -77,7 +77,8 @@ Remove the old `herdr-orchestrator` skill from that same scope with
 For a manual install, replace the old skill link or copy with
 `skills/agent-workers`. Start a fresh controller session.
 
-The new CLI reads the same `herdr-orchestrator/workers.toml` and task store.
+The new CLI keeps reading `herdr-orchestrator/workers.toml` and its task store until you move them with
+[`migrate-storage`](../skills/agent-workers/references/setup.md#storage-directories).
 Existing tasks keep their terminal bindings. New launches use the **Workers**
 tab name. Update scripted paths to `skills/agent-workers/scripts/agent-workers.py`.
 The new skill also includes `scripts/horch.py` as a compatibility entry point.

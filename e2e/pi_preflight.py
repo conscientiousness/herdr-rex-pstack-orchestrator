@@ -61,7 +61,7 @@ def main():
     isolated_pi = root / 'empty-pi'
     isolated_pi.mkdir()
     missing_env = dict(env, PI_CODING_AGENT_DIR=str(isolated_pi))
-    task_root = root / 'state/herdr-orchestrator/tasks'
+    task_root = root / 'state/agent-workers/tasks'
     integration = Path(os.environ.get('PI_CODING_AGENT_DIR', str(Path.home() / '.pi/agent'))) / 'extensions/herdr-agent-state.ts'
     before = sha(integration) if integration.is_file() else None
     hashes = {p.name: sha(p) for p in (HORCH, Path(__file__))}

@@ -307,7 +307,7 @@ def main():
         report_file = work_dir / "nested" / "report.md"
         report_file.parent.mkdir(parents=True, exist_ok=True)
         report_file.write_text("ok\n", encoding="utf-8")
-        # Depth of tasks/t-xxxxxx relative to scratch is 4 (state/herdr-orchestrator/tasks/t-xxxxxx)
+        # Depth of tasks/t-xxxxxx relative to scratch is 4 (state/agent-workers/tasks/t-xxxxxx)
         rel_report = "../../../../work/nested/report.md"
         p_stdin = run_cli(
             args.horch,

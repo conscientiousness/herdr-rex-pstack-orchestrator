@@ -944,7 +944,7 @@ class Run:
                     includes.append('[include]\n\tpath = "' + quoted + '"\n')
             git_global.write_text(''.join(includes))
             self.env['GIT_CONFIG_GLOBAL'] = str(git_global)
-        self.task_root = self.directory / 'state/herdr-orchestrator/tasks'
+        self.task_root = self.directory / 'state/agent-workers/tasks'
         self.worktree = args.repo / 'handoff' / self.directory.name / 'worktree'
         self.bundle = self.directory / 'bundle'
         self.artifacts = self.directory / 'artifacts'

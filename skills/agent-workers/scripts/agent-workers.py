@@ -42,7 +42,8 @@ CONFIG_PROFILE_ENV = "AGENT_WORKERS_PROFILE"
 CONFIG_PATH_ENV = "AGENT_WORKERS_CONFIG"
 TASK_ID_RE = re.compile(r"t-[0-9a-f]{6}")
 MISSING_PANE_CODES = {"pane_not_found", "tab_not_found", "workspace_not_found"}
-PRE_REBRAND_STORAGE_NAMESPACE = "herdr-orchestrator"
+STORAGE_NAMESPACE = "agent-workers"
+LEGACY_STORAGE_NAMESPACE = "herdr-orchestrator"
 HERDR_CONTEXT_ENV = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SOCKET_PATH")
 REX_CONTEXT_ENV = ("REX_SESSION", "REX_BLOCK")
 
@@ -187,10 +188,22 @@ def herdr_id(doc, *path, id_key):
     raise HerdrError(f"herdr response has no {'.'.join(path)} ({id_key})")
 
 
+def storage_base(kind):
+    env, default = {"config": ("XDG_CONFIG_HOME", (".config",)),
+                    "state": ("XDG_STATE_HOME", (".local", "state"))}[kind]
+    base = os.environ.get(env)
+    return Path(base).expanduser() if base else Path.home().joinpath(*default)
+
+
+def storage_dir(kind):
+    """Use the agent-workers namespace unless only the pre-rebrand one exists."""
+    base = storage_base(kind)
+    new, old = base / STORAGE_NAMESPACE, base / LEGACY_STORAGE_NAMESPACE
+    return old if not os.path.lexists(new) and old.is_dir() else new
+
+
 def config_dir():
-    base = os.environ.get("XDG_CONFIG_HOME")
-    root = Path(base).expanduser() if base else Path.home() / ".config"
-    return root / PRE_REBRAND_STORAGE_NAMESPACE
+    return storage_dir("config")
 
 
 def config_path(profile=None, config=None):
@@ -259,9 +272,7 @@ def list_profiles():
 
 
 def tasks_root():
-    base = os.environ.get("XDG_STATE_HOME")
-    root = Path(base).expanduser() if base else Path.home() / ".local" / "state"
-    return root / PRE_REBRAND_STORAGE_NAMESPACE / "tasks"
+    return storage_dir("state") / "tasks"
 
 
 def validate_task_id(task_id):
@@ -2991,6 +3002,41 @@ def herdr_server_version():
         return None
 
 
+def storage_migration_plan():
+    plan = []
+    for kind in ("config", "state"):
+        base = storage_base(kind)
+        old, new = base / LEGACY_STORAGE_NAMESPACE, base / STORAGE_NAMESPACE
+        if old.is_symlink():
+            status = "already_migrated"
+        elif not old.exists():
+            status = "absent"
+        elif os.path.lexists(new):
+            fail("migrate_conflict", f"both {old} and {new} exist; merge them by hand, "
+                 f"remove {old}, then rerun")
+        else:
+            status = "pending"
+        plan.append((kind, old, new, status))
+    return plan
+
+
+def cmd_migrate_storage(args):
+    # Refuse a conflict before the store lock creates a lock file.
+    storage_migration_plan()
+    with task_store_lock():
+        plan = storage_migration_plan()
+        open_tasks = [task_id for task_id in all_task_ids() if not load_state(task_dir(task_id))["closed"]]
+        if open_tasks:
+            fail("tasks_open", f"close these tasks before migrating: {', '.join(open_tasks)}")
+        for kind, old, new, status in plan:
+            if status == "pending":
+                os.rename(old, new)
+                # Older installed copies and stored task paths still use the old path.
+                old.symlink_to(new, target_is_directory=True)
+                status = "moved"
+            emit({"kind": kind, "from": str(old), "to": str(new), "status": status})
+
+
 def cmd_detect(args):
     family = controller_family(args)
     cfg_path, cfg_profile = resolve_config(args)
@@ -3172,6 +3218,12 @@ def build_parser():
     p_viewer = sub.add_parser("verify-viewer", help="re-read and verify a core task's viewer before user interaction")
     p_viewer.add_argument("task_id", help="core task whose owned viewer to inspect")
     p_viewer.set_defaults(func=cmd_verify_viewer)
+
+    p_migrate = sub.add_parser(
+        "migrate-storage",
+        help="move ~/.config and ~/.local/state herdr-orchestrator directories to agent-workers, "
+             "leaving links at the old paths")
+    p_migrate.set_defaults(func=cmd_migrate_storage)
 
     p_detect = sub.add_parser("detect", help="print the controller route, installed harnesses, and Pi providers")
     add_caller_arguments(p_detect)

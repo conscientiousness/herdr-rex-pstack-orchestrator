@@ -41,7 +41,7 @@ class Run:
         self.env = dict(os.environ, XDG_CONFIG_HOME=str(self.root / 'config'),
                         XDG_STATE_HOME=str(self.root / 'state'))
         self.config = self.root / 'config/herdr-orchestrator/workers.toml'
-        self.store = self.root / 'state/herdr-orchestrator/tasks'
+        self.store = self.root / 'state/agent-workers/tasks'
         self.workspace = None
         self.process = None
         self.assertions, self.observations = [], {}

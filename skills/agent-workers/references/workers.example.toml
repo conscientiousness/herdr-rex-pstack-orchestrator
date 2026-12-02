@@ -1,8 +1,8 @@
 # workers.toml: configuration for the agent-workers skill.
 #
 # Copy this file to:
-#     $XDG_CONFIG_HOME/herdr-orchestrator/workers.toml
-#     (~/.config/herdr-orchestrator/workers.toml when XDG_CONFIG_HOME is unset)
+#     $XDG_CONFIG_HOME/agent-workers/workers.toml
+#     (~/.config/agent-workers/workers.toml when XDG_CONFIG_HOME is unset)
 #
 # Keep only the workers you use, and adjust models, efforts, and permission
 # flags. Model names below are examples. One worker is enough; roles may share it.

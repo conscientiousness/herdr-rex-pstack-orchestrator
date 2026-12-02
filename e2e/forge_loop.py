@@ -896,7 +896,7 @@ class Run(core.Run):
         if self.env['GIT_CONFIG_GLOBAL'] == str(old_directory / 'git-global.config'):
             self.env['GIT_CONFIG_GLOBAL'] = str(self.directory / 'git-global.config')
         self.env.update(XDG_CONFIG_HOME=str(self.directory / 'config'), XDG_STATE_HOME=str(self.directory / 'state'))
-        self.task_root = self.directory / 'state/herdr-orchestrator/tasks'
+        self.task_root = self.directory / 'state/agent-workers/tasks'
         self.bundle = self.directory / 'bundle'
         self.artifacts = self.directory / 'artifacts'
         self.worktree = args.repo / 'handoff' / self.directory.name / 'worktree'

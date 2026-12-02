@@ -447,7 +447,7 @@ class Run(fixture.Run):
         self.deadline = self.started + args.max_seconds
         self.env = dict(os.environ, XDG_CONFIG_HOME=str(self.directory / 'config'),
                         XDG_STATE_HOME=str(self.directory / 'state'))
-        self.root = self.directory / 'state/herdr-orchestrator/tasks'
+        self.root = self.directory / 'state/agent-workers/tasks'
         self.pane = None
         self.agent = 'ctrl-e2e-' + format(time.time_ns(), 'x')
         self.session = {}
