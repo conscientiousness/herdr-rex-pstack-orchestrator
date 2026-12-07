@@ -8,7 +8,9 @@ The [0.15.51 update](https://github.com/cursor/plugins/compare/eb55343ae3a4756eb
 
 The [Eval playbook](../skills/poteto-mode/playbooks/eval.md) now scales checks to the change, preregisters the design, pairs variants with controls, grades deterministically first, and checks transcripts for adherence and contamination. It calls for repeated trials when variance matters and uses a blinded cross-vendor judge only when subjective grading is needed. The playbook is copied unchanged. The [adapter mapping](../skills/pstack-adapter/references/harness-tools.md#reflect-skill-authoring-eval-and-no-prose) keeps configured worker roles and the existing same-vendor allowance, discloses same-vendor judging and blinding limits, and does not allow pruning based on an unverified ablation. Agent prompts, team-kit skills, and exclusions are unchanged; upstream README, guide, plugin manifests, and `poteto-help` changes stay outside the bundle.
 
-Verification: regeneration matched `skills/`, and the upstream monitor reported `current`. A disposable installation for Claude Code, Codex, Pi, and Antigravity CLI preserved 62 entries and 740 files after source removal. All 62 appeared in Pi 1.7.0 and Codex 0.174.0 native catalogs, and 57 retained explicit-only policies (`e2e/skill_catalogs.py`). No live Eval or `no-prose` workflow was run.
+The bundle also adapts [`reflect`](../skills/reflect/SKILL.md) and [`create-verification-skill`](../skills/create-verification-skill/SKILL.md) so direct invocation prefers `.agents/skills/` for project output. Reflect keeps user-scope edits and its approval gate; both skills fall back to the active harness's discovered directory at the same scope.
+
+Verification: regeneration matched `skills/`, and the upstream monitor reported `current`. A disposable installation for Claude Code, Codex, Pi, and Antigravity CLI preserved 62 entries and 740 files after source removal. All 62 appeared in Pi 1.7.0 and Codex 0.174.0 native catalogs, and 57 retained explicit-only policies (`e2e/skill_catalogs.py`). No live Eval, `no-prose`, Reflect, or skill-authoring workflow was run.
 
 ## 0.15.50 (`eb55343`)
 

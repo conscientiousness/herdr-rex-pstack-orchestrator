@@ -58,7 +58,7 @@
     },
     {
       "name": "create-verification-skill",
-      "adapted": false,
+      "adapted": true,
       "source": "pstack/skills/create-verification-skill/SKILL.md",
       "source_sha256": "d353973547bf8ad8977eca645f4cd4feaed0d32f4b43d1448f906b0a76c4d694"
     },
@@ -280,7 +280,7 @@
     },
     {
       "name": "reflect",
-      "adapted": false,
+      "adapted": true,
       "source": "pstack/skills/reflect/SKILL.md",
       "source_sha256": "6f6952f91514dc86257830da93a446c732a1af906f6acd5e5783dc587a29031e"
     },
