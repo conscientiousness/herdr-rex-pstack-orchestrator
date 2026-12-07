@@ -2,14 +2,17 @@
 """Verify agent-workers placement and delivery on an isolated, real Rex server."""
 
 import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 
 
@@ -232,7 +235,20 @@ def horch(path, *args, env=None, timeout=100):
                           capture_output=True, text=True)
 
 
-def controller(root, program):
+def freehand_controller(root, program, env, observation):
+    detected = rows(horch(program, "detect", env=env))[0]["harnesses"].get("freehand") or {}
+    observation["freehand_version"] = detected.get("version")
+    brief = root / "ledger.md"
+    brief.write_text("Compute the running balances for 37, -12, 60, and -5.\n")
+    for worker in ("freehand-ok", "freehand-no-auth"):
+        run, waited = rows(horch(program, "run", worker, "--brief", str(brief),
+                                "--wait", "--max-seconds", "20", env=env, timeout=125))
+        observation[worker] = {"run": run, "wait": waited}
+        if not waited["closed"]:
+            observation[worker]["close"] = rows(horch(program, "close", run["task_id"], env=env))[0]
+
+
+def controller(root, program, *, freehand=False):
     """Run inside Rex so the public CLI sees the actual terminal's environment."""
     env = os.environ.copy()
     observation = {"session": env.get("REX_SESSION"), "block": env.get("REX_BLOCK")}
@@ -254,6 +270,10 @@ def controller(root, program):
             if len(matches) != 1:
                 raise RuntimeError("Expected exactly one Rex session for the controller block")
             observation["session"] = env["REX_SESSION"] = matches[0]
+        if freehand:
+            freehand_controller(root, program, env, observation)
+            write_json(root / "controller.json", observation)
+            return
         manual_tab = subprocess.run(
             [*cli, "window", "new", "-s", observation["session"], "Workers", "--focus=false", "--json",
              "--shell=none", "--", "/bin/sleep", "300"],
@@ -270,6 +290,8 @@ def controller(root, program):
     except Exception as exc:
         observation["error"] = str(exc)
     write_json(root / "controller.json", observation)
+    if freehand:
+        return
     while not (root / "codex.start").exists() and not (root / "controller.release").exists():
         time.sleep(0.05)
     if (root / "codex.start").exists():
@@ -294,6 +316,54 @@ def controller(root, program):
         write_json(root / "codex.json", codex_obs)
     while not (root / "controller.release").exists():
         time.sleep(0.1)
+
+
+class FreehandGateway(BaseHTTPRequestHandler):
+    """A two-request Chat Completions fixture; the real CLI executes the bash call."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        messages = payload["messages"]
+        message = next((item for item in reversed(messages) if item["role"] == "tool"), messages[-1])
+        self.server.roles.append(message["role"])
+        if message["role"] == "user":
+            match = re.search(r"Read (/.+?/brief\.md) in full", message["content"])
+            if not match:
+                self.send_error(400, "worker did not submit the task pointer")
+                return
+            code = "\n".join([
+                "import json, pathlib, re, sys",
+                "brief = pathlib.Path(sys.argv[1])",
+                "text = brief.read_text()",
+                "charges = list(map(int, re.search(r'balances for (.+)\\.', text)[1].replace('and ', '').split(', ')))",
+                "balances = [sum(charges[:i + 1]) for i in range(len(charges))]",
+                "(brief.parent / 'balances.json').write_text(json.dumps(balances))",
+                "receipt = {key: re.search(r'\"' + key + r'\": \"([^\"]+)\"', text)[1] for key in ('task_id', 'nonce')}",
+                "receipt.update(status='completed', summary='Computed running balances.', files=['balances.json'], question=None)",
+                "(brief.parent / 'result.json').write_text(json.dumps(receipt))",
+                "print('ledger receipt written')",
+            ])
+            arguments = json.dumps({"command": shlex.join(["python3", "-c", code, match[1]]),
+                                    "description": "Compute balances and write the task receipt"})
+            delta = {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_ledger", "type": "function",
+                      "function": {"name": "bash", "arguments": arguments}}]}
+            reason = "tool_calls"
+        elif message["role"] == "tool" and "ledger receipt written" in message["content"]:
+            delta, reason = {"role": "assistant", "content": "Ledger complete."}, "stop"
+        else:
+            self.send_error(400, "unexpected worker message")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for chunk, finish in ((delta, None), ({}, reason)):
+            event = {"id": "chatcmpl-ledger", "object": "chat.completion.chunk", "model": payload["model"],
+                     "choices": [{"index": 0, "delta": chunk, "finish_reason": finish}]}
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
 
 
 class Scenario:
@@ -374,6 +444,54 @@ class Scenario:
 
     def blocks(self, session):
         return self.rx("block", "ls", "-s", session, "--json")["blocks"]
+
+    def prepare_freehand(self, gateway):
+        freehand = self.args.freehand
+        (self.root / "bin/freehand").symlink_to(freehand)
+        self.env.update(FREEHAND_HOME=str(self.root / "freehand-home"), FREEHAND_E2E_KEY="fixture-only",
+                        NO_PROXY="127.0.0.1")
+        self.env.pop("FREEHAND_E2E_UNSET", None)
+        self.env.pop("OPENAI_API_KEY", None)
+        config = self.root / "config/herdr-orchestrator/workers.toml"
+        endpoint = f"http://127.0.0.1:{gateway.server_port}/v1"
+        config.write_text(
+            '[workers.freehand-ok]\nharness = "freehand"\nprovider = "openai-chat"\nmodel = "fixture"\n'
+            f'args = ["--api-base", "{endpoint}", "--api-key-env", "FREEHAND_E2E_KEY"]\n'
+            '[workers.freehand-no-auth]\nharness = "freehand"\nprovider = "anthropic"\nmodel = "fixture"\n'
+            'args = ["--api-key-env", "FREEHAND_E2E_UNSET"]\n')
+        self.evidence.update(scope="real Rex and Freehand CLI with a localhost Chat Completions fixture",
+                             rerun=self.evidence["rerun"] + " " + shlex.join(["--freehand", str(freehand)]))
+
+    def verify_freehand(self, gateway):
+        self.evidence["rex_version"] = self.rx("whoami", "--json")["rex_version"]
+        session, controller_window, controller_block = self.session(
+            "freehand", "/usr/bin/env", f"REX_SERVER={self.endpoint}", f"PATH={self.controller_path}", sys.executable,
+            str(Path(__file__).resolve()), "--horch", str(self.args.horch), "--controller", str(self.root),
+            "--freehand", str(self.args.freehand))
+        observed = self.until_file(self.root / "controller.json", 135)
+        if observed.get("error"):
+            raise RuntimeError(observed["error"])
+        self.evidence["freehand_version"] = observed["freehand_version"]
+        self.evidence["gateway_roles"] = gateway.roles
+        ok, no_auth = observed["freehand-ok"], observed["freehand-no-auth"]
+        self.evidence["deliveries"] = {"ok": ok["wait"], "no_auth": no_auth["wait"]}
+        self.check("detected the installed Freehand CLI", "freehand" in (observed["freehand_version"] or "").lower())
+        self.check("real Freehand worker submitted in a separate Rex window",
+                   observed["block"] == controller_block and ok["run"]["session_id"] == session
+                   and ok["run"]["window_id"] != controller_window and ok["run"]["startup_ready"]
+                   and ok["run"]["submission"] == "sent")
+        self.check("Freehand performed one bash round trip and settled through native status",
+                   gateway.roles == ["user", "tool"] and ok["wait"]["state"] == "done"
+                   and ok["wait"]["settled_by"] == "native" and ok["wait"]["closed"]
+                   and ok["wait"]["summary"] == "Computed running balances.")
+        self.check("Freehand wrote the expected ledger",
+                   json.loads((Path(ok["run"]["task_dir"]) / "balances.json").read_text()) == [37, 25, 85, 80])
+        self.check("missing Freehand credentials surface an error without claiming model execution",
+                   no_auth["wait"]["state"] == "error" and not no_auth["run"]["execution_observed"]
+                   and not (Path(no_auth["run"]["task_dir"]) / "result.json").exists()
+                   and no_auth["close"]["closed"])
+        self.check("both Freehand worker blocks were cleaned up", [row["block_id"] for row in self.blocks(session)]
+                   == [controller_block])
 
     def verify(self):
         self.evidence["rex_version"] = self.rx("whoami", "--json")["rex_version"]
@@ -540,14 +658,19 @@ def main():
     parser.add_argument("--horch", type=Path, default=HORCH)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--controller", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--freehand", type=Path, help="exercise this real Freehand CLI against a local fixture")
     args = parser.parse_args()
     args.horch = args.horch.resolve()
     if args.controller:
-        controller(args.controller, args.horch)
+        controller(args.controller, args.horch, freehand=args.freehand is not None)
         return 0
     rex = shutil.which("rex")
     if not rex or args.output is None:
         parser.error("an installed Rex CLI and --output outside the checkout are required")
+    if args.freehand:
+        args.freehand = args.freehand.absolute()
+        if not os.access(args.freehand, os.X_OK):
+            parser.error("--freehand must point to the installed executable")
     args.output = args.output.resolve()
     if args.output.is_relative_to(HORCH.parents[3]):
         parser.error("keep Rex evidence outside the checkout")
@@ -557,6 +680,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rx-", dir="/tmp") as runtime:
         listener = Path(runtime) / "server.sock"
         scenario = Scenario(args, rex, root, listener)
+        gateway = None
+        if args.freehand:
+            gateway = ThreadingHTTPServer(("127.0.0.1", 0), FreehandGateway)
+            gateway.roles = []
+            scenario.prepare_freehand(gateway)
+            gateway_thread = Thread(target=gateway.serve_forever, daemon=True)
+            gateway_thread.start()
         with (root / "server.log").open("w") as log:
             server = subprocess.Popen([rex, "server", "run", "--listen", scenario.endpoint,
                                        "--state-dir", str(Path(runtime) / "state"), "--restore=false",
@@ -566,7 +696,10 @@ def main():
                 while not listener.exists() and server.poll() is None and time.monotonic() < deadline:
                     time.sleep(0.05)
                 scenario.check("isolated Rex server ready", listener.exists())
-                scenario.verify()
+                if gateway:
+                    scenario.verify_freehand(gateway)
+                else:
+                    scenario.verify()
                 scenario.evidence["verdict"] = "pass"
             except Exception as exc:
                 scenario.evidence["problem"] = str(exc)
@@ -581,6 +714,10 @@ def main():
                         server.wait()
                         scenario.evidence["verdict"] = "fail"
                         scenario.evidence["problem"] = "isolated Rex required forced shutdown"
+                if gateway:
+                    gateway.shutdown()
+                    gateway.server_close()
+                    gateway_thread.join()
                 scenario.evidence["server_stopped"] = server.poll() is not None
                 write_json(receipt, scenario.evidence)
     print(receipt)

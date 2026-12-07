@@ -29,6 +29,24 @@ The printed `evidence.json` contains a rerun command, assertions and server
 cleanup. The workers are deterministic fixtures. This driver uses a real Rex
 server without model calls or changes to user settings and sessions.
 
+### Freehand worker through Rex
+
+Run the same driver with an installed Freehand 0.1.3 CLI (or a compatible
+version) to use a localhost Chat Completions fixture instead of the simulated
+Pi and Codex workers:
+
+```bash
+python3 e2e/rex_backend.py --output /tmp/horch-freehand-proof \
+  --freehand "$(command -v freehand)"
+```
+
+The real Freehand CLI reads the task through bash, writes the computed ledger
+and nonce-bound receipt, and settles through Rex's status protocol. A second
+worker without credentials must report an error without model execution. The
+server, Freehand home, and workload are isolated; no real provider login or
+model API is used. Check `verdict`, all `checks`, and `server_stopped` in the
+printed receipt.
+
 ## Verify the preferred core backend
 
 Run the black-box headless driver with the official `herdr-core` binary installed.

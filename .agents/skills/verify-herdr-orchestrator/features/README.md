@@ -10,6 +10,7 @@ Run commands from the repository root using `repo` and `proof` from [Launch](../
 | [Core lifecycle and deterministic guards](core.md) | `e2e/core_backend.py --core-only`, `config_profiles.py`, `run_wait.py`, `startup_guards.py`, `result_fallback.py` | Installed `herdr-core` (plus `rex` for `startup_guards.py`). Deterministic fixtures, no models. |
 | [Core viewer placement](core.md#viewer-placement) | `e2e/core_backend.py --viewer` | Adds live attach panes in an owned Herdr workspace. Needs `herdr-core`, `HERDR_ENV=1`, `HERDR_SOCKET_PATH`, and `herdr`. |
 | [Rex backend placement and delivery](../../../../e2e/README.md#verify-the-rex-backend) | `e2e/rex_backend.py` | Real `rex` CLI on an isolated Unix-socket server. Deterministic fixtures, no models. |
+| [Freehand worker](../../../../e2e/README.md#freehand-worker-through-rex) | `e2e/rex_backend.py --freehand <executable>` | Real Freehand and isolated Rex with a localhost provider fixture, no credentials. |
 | [Worker review loop](workers.md) | `e2e/review_loop.py` | Live Herdr legacy lane. Authenticated writer and two distinct reviewers, two free slots. Six real tasks. |
 | [Worker setup checks](workers.md#worker-setup-checks) | `e2e/check_workers.py` | Live Herdr legacy lane. Two authenticated workers, owned workspace, one-slot batching, `stats`, and injected exit. |
 | [Live worker replacement](workers.md#live-worker-replacement) | `e2e/check_workers.py --hot-swap-only` | Two distinct configured worker definitions in an owned workspace. |

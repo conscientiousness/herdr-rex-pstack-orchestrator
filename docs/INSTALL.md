@@ -26,6 +26,11 @@ For Antigravity CLI (`agy`), install globally into `~/.gemini/config/skills/` or
 into `.agents/skills/` at the project root (or select `antigravity-cli` in
 `npx skills add`).
 
+Freehand discovers project skills in `.agents/skills/` and global skills in
+`~/.freehand/skills/` (or `$FREEHAND_HOME/skills/`). Use the link example above
+with the appropriate destination. For project skills, open `freehand` in the
+project and answer its trust prompt, then confirm discovery with `freehand skills`.
+
 For pstack workflows, install all sibling directories under `skills/` so the
 adapter can find the other skills it needs. Do not overwrite an existing skill
 without reviewing the conflict. Open a fresh agent session after installation.
@@ -39,7 +44,7 @@ python3 skills/agent-workers/scripts/agent-workers.py --help
 
 The [command guide](../skills/agent-workers/SKILL.md#run-agent-workers) describes
 the available commands. Keep the entire `scripts/` directory when copying the
-skill, including `core_backend.py` and `rex_backend.py`. The skill has no
+skill, including `core_backend.py`, `rex_backend.py`, and `freehand_worker.py`. The skill has no
 third-party Python dependencies.
 
 To use `agent-workers` directly from your shell, link the executable into a

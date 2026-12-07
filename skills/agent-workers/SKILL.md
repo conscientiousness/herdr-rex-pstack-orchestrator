@@ -1,6 +1,6 @@
 ---
 name: agent-workers
-description: "Delegate tasks to Pi, Codex, Claude Code, or Antigravity CLI (agy) workers through agent-workers and wait for their file results. Use for Rex or Herdr delegation, headless herdr-core, multi-model tasks, worker setup, or worker efficiency review."
+description: "Delegate tasks to Pi, Codex, Claude Code, Antigravity CLI (agy), or Freehand workers through agent-workers and wait for their file results. Use for Rex or Herdr delegation, headless herdr-core, multi-model tasks, worker setup, or worker efficiency review."
 ---
 
 # agent-workers

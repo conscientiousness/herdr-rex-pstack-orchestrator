@@ -12,7 +12,7 @@ import sys
 import time
 import tomllib
 
-from worker_runtime import WORKER_UNSET_ENV, worker_environment
+from worker_runtime import WORKER_UNSET_ENV, worker_command, worker_environment
 
 
 class CoreError(Exception):
@@ -193,7 +193,7 @@ def launch(binding, harness, argv, cwd):
     if not program:
         raise CoreError(f"configured harness {harness} is not installed")
     # The core can have inherited a different controller's environment.
-    command = [sys.executable, str(Path(__file__).resolve()), "--exec", program, *argv]
+    command = [sys.executable, str(Path(__file__).resolve()), "--exec", *worker_command(harness, program, argv)]
     env = worker_environment(include_xdg=True)
     return call(binding, "terminal.run", argv=command, cwd=str(cwd), name=binding["name"],
                 labels={"horch.task": binding["name"], "horch.nonce": binding["nonce"]},

@@ -1,5 +1,7 @@
 import os
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,7 @@ class Harness:
     legacy_session_source: str | None = None
     screen_blocker: str | None = None
     native_no_daemon: bool = False
+    native_adapter: str | None = None
     rex_paste_delay: float = 0
     rex_idle_settle_seconds: float = 0
     startup_blocked_grace_seconds: float = 0
@@ -35,6 +38,8 @@ HARNESSES = {
                    legacy_session_aliases=("antigravity-cli",), screen_blocker="esc to dismiss",
                    rex_paste_delay=0.3, rex_idle_settle_seconds=0.75,
                    startup_blocked_grace_seconds=3.0),
+    "freehand": Harness("Freehand", ("freehand",), provider_flag="--provider", add_task_dir=False,
+                        native_adapter="freehand_worker.py"),
 }
 
 CONTROLLER_SESSION_ENV = {key: spec.controller_session_env for key, spec in HARNESSES.items()
@@ -43,6 +48,25 @@ ALL_HARNESS_PROCESS_NAMES = {name for spec in HARNESSES.values() for name in spe
 WORKER_UNSET_ENV = set(CONTROLLER_SESSION_ENV.values()) | {
     key for spec in HARNESSES.values() for key in spec.worker_unset_env
 }
+
+
+def worker_command(harness, program, argv):
+    adapter = HARNESSES[harness].native_adapter
+    prefix = [sys.executable, str(Path(__file__).resolve().with_name(adapter))] if adapter else []
+    return [*prefix, program, *argv]
+
+
+def freehand_extra_args_valid(args):
+    # Agent-workers owns the prompt, output format, and fresh-session policy.
+    tokens = iter(args)
+    for token in tokens:
+        flag, equals, value = token.partition("=")
+        if flag not in ("--api-base", "--api-key-env"):
+            return False
+        value = value if equals else next(tokens, "")
+        if not value.strip() or value.startswith("-"):
+            return False
+    return True
 
 
 def worker_environment(*, include_xdg=False):
