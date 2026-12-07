@@ -88,7 +88,7 @@ including the [Freehand setup](skills/agent-workers/references/setup.md#freehand
 
 ## Optional pstack workflows
 
-The full bundle includes selected original [pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack)
+The full bundle includes selected original [pstack](https://github.com/cursor/plugins/tree/dc596cc050ee187d0a3d67360e764e4c8238f543/pstack)
 skills and an adapter that delegates through `agent-workers`. After installing
 the bundle and configuring workers, try:
 

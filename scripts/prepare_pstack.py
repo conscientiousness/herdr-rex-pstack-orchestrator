@@ -21,6 +21,12 @@ RUNTIME_PREAMBLE = (
     "`workers.toml`, with no nested workers. User and project rules take precedence, and "
     "unavailable steps stay unresolved.\n"
 )
+SKILL_PATH_ADAPTATIONS = {"create-verification-skill", "reflect"}
+SKILL_PATH_PREAMBLE = (
+    "## Skill destinations\n\n"
+    "For each destination below, prefer the shown `.agents/skills/` path. If the active harness "
+    "does not discover it, use its discovered skills directory at the same scope."
+)
 POTETO_WORKER_GUARD = (
     "**Worker guard:** If you are a worker running from a `brief.md`, skip this runtime "
     "section and the Subagents and Playbooks sections. Follow only Non-negotiables and Principles.\n\n"
@@ -88,6 +94,8 @@ def has_disable_model_invocation(text, path):
 
 
 def skill_preamble(name):
+    if name in SKILL_PATH_ADAPTATIONS:
+        return SKILL_PATH_PREAMBLE
     if name == "poteto-mode":
         body = RUNTIME_PREAMBLE.removeprefix("## Agent Workers runtime\n\n")
         return "## Agent Workers runtime\n\n" + POTETO_WORKER_GUARD + body
@@ -106,12 +114,15 @@ def adapt_poteto_body(body, path):
 
 def portable_skill(path, preamble):
     frontmatter, body = split_frontmatter(path.read_text(), path)
-    if path.parent.name == "poteto-mode":
+    name = path.parent.name
+    if name == "poteto-mode":
         body = adapt_poteto_body(body, path)
+    if name in SKILL_PATH_ADAPTATIONS:
+        body = body.replace(".cursor/skills/", ".agents/skills/")
     match = frontmatter_field(frontmatter, "description")
     if not match:
         raise ValueError(f"Missing description: {path}")
-    lines = [f"name: {path.parent.name}", match.group()]
+    lines = [f"name: {name}", match.group()]
     for key in ("paths", "disable-model-invocation"):
         field = frontmatter_field(frontmatter, key)
         if field:

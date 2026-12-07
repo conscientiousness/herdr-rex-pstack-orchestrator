@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/cursor/plugins.git",
-  "revision": "eb55343ae3a4756eb49fee9367d1e870992414b4",
-  "version": "0.15.50",
+  "revision": "dc596cc050ee187d0a3d67360e764e4c8238f543",
+  "version": "0.15.51",
   "excluded_skills": {
     "make-bot-ui": "Requires unavailable Cursor Routines and secret-request tools; no coding workflow depends on it.",
     "poteto-help": "Cursor-specific setup and navigation duplicate the adapter docs and require unbundled guide pages; no workflow depends on it.",
@@ -58,7 +58,7 @@
     },
     {
       "name": "create-verification-skill",
-      "adapted": false,
+      "adapted": true,
       "source": "pstack/skills/create-verification-skill/SKILL.md",
       "source_sha256": "d353973547bf8ad8977eca645f4cd4feaed0d32f4b43d1448f906b0a76c4d694"
     },
@@ -115,6 +115,12 @@
       "adapted": true,
       "source": "pstack/skills/no-comments/SKILL.md",
       "source_sha256": "054a46f2662c725add02d9e0440d8dcb4351f3bd0afcf797acc22a501b527b54"
+    },
+    {
+      "name": "no-prose",
+      "adapted": true,
+      "source": "pstack/skills/no-prose/SKILL.md",
+      "source_sha256": "95434ab1187858c5f8025a2186d8dbef1b0791d3ea184e246fc1e6b8bbb8d070"
     },
     {
       "name": "poteto-mode",
@@ -274,7 +280,7 @@
     },
     {
       "name": "reflect",
-      "adapted": false,
+      "adapted": true,
       "source": "pstack/skills/reflect/SKILL.md",
       "source_sha256": "6f6952f91514dc86257830da93a446c732a1af906f6acd5e5783dc587a29031e"
     },

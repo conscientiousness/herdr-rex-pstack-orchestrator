@@ -2,6 +2,16 @@
 
 Historical sync notes for [Lauren Tan's original pstack](https://github.com/cursor/plugins/tree/main/pstack) (`cursor/plugins`). For the current bundle pin, install command, exclusions, and runtime mapping, see [compatibility.md](../skills/pstack-adapter/references/compatibility.md).
 
+## 0.15.51 (`dc596cc`)
+
+The [0.15.51 update](https://github.com/cursor/plugins/compare/eb55343ae3a4756eb49fee9367d1e870992414b4...dc596cc050ee187d0a3d67360e764e4c8238f543) adds the explicit-only [`no-prose`](../skills/no-prose/SKILL.md) skill. It audits agent-facing instructions, replaces enforceable claims with executable checks, and tests whether remaining prose earns its place through a three-condition blinded ablation. The standard runtime preamble routes ablation workers through `agent-workers`.
+
+The [Eval playbook](../skills/poteto-mode/playbooks/eval.md) now scales checks to the change, preregisters the design, pairs variants with controls, grades deterministically first, and checks transcripts for adherence and contamination. It calls for repeated trials when variance matters and uses a blinded cross-vendor judge only when subjective grading is needed. The playbook is copied unchanged. The [adapter mapping](../skills/pstack-adapter/references/harness-tools.md#reflect-skill-authoring-eval-and-no-prose) keeps configured worker roles and the existing same-vendor allowance, discloses same-vendor judging and blinding limits, and does not allow pruning based on an unverified ablation. Agent prompts, team-kit skills, and exclusions are unchanged; upstream README, guide, plugin manifests, and `poteto-help` changes stay outside the bundle.
+
+The bundle also adapts [`reflect`](../skills/reflect/SKILL.md) and [`create-verification-skill`](../skills/create-verification-skill/SKILL.md) so direct invocation prefers `.agents/skills/` for project output. Reflect keeps user-scope edits and its approval gate; both skills fall back to the active harness's discovered directory at the same scope.
+
+Verification: regeneration matched `skills/`, and the upstream monitor reported `current`. A disposable installation for Claude Code, Codex, Pi, and Antigravity CLI preserved 62 entries and 740 files after source removal. All 62 appeared in Pi 1.7.0 and Codex 0.174.0 native catalogs, and 57 retained explicit-only policies (`e2e/skill_catalogs.py`). No live Eval, `no-prose`, Reflect, or skill-authoring workflow was run.
+
 ## 0.15.50 (`eb55343`)
 
 The [0.15.50 update](https://github.com/cursor/plugins/compare/005d8f6e8ec057b738adcd08a08b30db0478402d...eb55343ae3a4756eb49fee9367d1e870992414b4) includes 0.15.49 and adds Lean 4 proof compilation (pinned to Lean `v4.34.1`, writing `lemmas.mmd`, `proof.mmd`, `report.md`, and `facts.json`) and tighter prose to `statechart`, along with its Lean 4 TypeScript pipeline, render styles, tests, and corpus fixtures. `statechart` remains explicit-only and dispatches no workers, so it is copied byte for byte with no adaptation. Matching edits to `poteto-help` (still excluded), the upstream README, guide, and plugin manifests remain outside the bundle. Workflow steps, delegation, and worker roles are unchanged.
