@@ -10,6 +10,7 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
    - **Codex:** Use a model accepted by `codex -m`. `effort` sets `model_reasoning_effort`, such as `medium` or `high`.
    - **Claude Code:** Use an alias (`opus`, `sonnet`, `haiku`) or full model ID. `effort` sets `claude --effort`, such as `high` or `max`.
    - **Antigravity CLI (`agy`):** Run `agy models`. Pass either an effort-suffixed ID (such as `gemini-3.8-flash-high`) without `effort`, or a base model name with `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Conflicting `effort` fails.
+   - **Freehand:** Run `freehand models`. Set `harness = "freehand"` and choose the model, optional provider, and optional effort. See [Freehand](#freehand).
 3. Ask for each worker's permission flags. These flags set the worker's authorization for unattended runs:
 
    | Harness | Arguments | Behavior |
@@ -22,12 +23,47 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
    | `agy` | `--mode auto` | Recommended. Auto-approves edits and checks outside-sandbox commands. Unavailable on business or enterprise accounts or without a sandbox. |
    | `agy` | `--dangerously-skip-permissions` | Auto-approves all tools. Use when `--mode auto` is unavailable. |
    | `agy` | `--mode accept-edits` | Auto-approves workspace edits. Shell commands and other tools can still prompt. |
+   | `freehand` | No permission flags | Runs without an approval prompt or sandbox. Use only for trusted tasks, or isolate the worker externally. |
 
    Auto-approval can still deny an action, and startup trust dialogs are separate from tool approvals.
 4. Ask for `max_active_workers` (default 4) and `notify_after_minutes` (default 180).
    The controller needs access to `~/.config/agent-workers/`, `~/.local/state/agent-workers/`, the worker repo's `.worktrees/.tasks/`, and local Rex or Herdr Unix sockets. With Claude Code modes other than `--permission-mode auto`, add the first two directories to `permissions.additionalDirectories`. In sandboxed controllers such as `agy` or Codex, rerun `agent-workers` outside the sandbox if a call fails with `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors.
 5. Write `~/.config/agent-workers/workers.toml` (or `$XDG_CONFIG_HOME/agent-workers/workers.toml`) based on [workers.example.toml](workers.example.toml), then show the file to the user.
 6. Run `agent-workers check --cwd <worker-dir>` with caller options to verify delivery. For legacy Herdr Pi workers, install the integration first with `herdr integration install pi`. On any `ok: false` row, read `message`, inspect the terminal per [Problems](../SKILL.md#problems), and inform the user. After they clear a dialog, close the check task and rerun `agent-workers check <worker>`.
+
+## Freehand
+
+Install [Freehand](https://github.com/microsoft/FreeHand) (`uv tool install freehand-ai`),
+then run `freehand login` or configure credentials for your provider. Use Freehand
+0.1.3 or later with `freehand` on the dispatcher's `PATH`. Freehand workers require
+Rex or herdr-core; legacy Herdr cannot launch them.
+
+```toml
+[workers.freehand]
+harness = "freehand"
+provider = "openai-responses"
+model = "gpt-6.1-sol"
+effort = "high"
+```
+
+`provider` and `effort` are optional; if omitted, Freehand uses its own settings.
+For an OpenAI-compatible gateway, use `provider = "openai-chat"` and
+`args = ["--api-base", "https://your-gateway.example/v1", "--api-key-env", "GATEWAY_API_KEY"]`.
+Only `--api-base` and `--api-key-env` are accepted in Freehand worker `args`.
+The backend process must be able to see the Freehand sign-in or the named
+variable; `agent-workers` does not copy credentials into its configuration.
+
+Each task starts a fresh `freehand -p - --json` run in the requested `--cwd`.
+Rex and core show its progress in the worker terminal and still require the usual
+validated `result.json`. Missing credentials surface in that terminal as an
+error after submission, not as a trust dialog. Fix the sign-in, close the failed
+task, and start a fresh one; do not resubmit it. Headless Freehand does not prompt
+for trust and omits project instructions and skills unless that folder is trusted.
+Trust is not a sandbox.
+
+As a terminal controller, Freehand can read the installed skill and use the same
+caller-proof rules below. From a Freehand session in Rex, pass visible
+conversation text with `--caller-text` as for other interactive controllers.
 
 ## Caller context
 
@@ -111,9 +147,9 @@ See [workers.example.toml](workers.example.toml) for a complete example and [sta
 |---|---|
 | `max_active_workers` | Maximum open tasks in one capacity scope. Default 4. |
 | `notify_after_minutes` | Minutes before `wait` emits `long_running` once. Default 180. |
-| `workers.<name>.harness` | `pi`, `codex`, `claude`, or `agy`. Names match `[a-z][a-z0-9-]{0,15}`. |
+| `workers.<name>.harness` | `pi`, `codex`, `claude`, `agy`, or `freehand`. Names match `[a-z][a-z0-9-]{0,15}`. |
 | `workers.<name>.model` | Model ID or alias accepted by the harness CLI. |
-| `workers.<name>.provider` | Pi only (`--provider`). |
+| `workers.<name>.provider` | Pi and Freehand only (`--provider`). |
 | `workers.<name>.effort` | Optional reasoning effort level. |
 | `workers.<name>.description` | Optional scope guidance for the controller when no role applies. Not passed to harnesses. |
 | `workers.<name>.args` | Optional extra CLI flags appended last. |

@@ -13,7 +13,8 @@
 Give your coding agent a team of workers in [Herdr](https://herdr.dev) or
 [Rex](https://www.superlogical.com/rex/docs/automate/cli). One agent coordinates
 the task, delegates investigation or implementation to Pi, Codex CLI, Claude
-Code, or Antigravity CLI (`agy`) workers, and verifies their results.
+Code, Antigravity CLI (`agy`), or [Freehand](https://github.com/microsoft/FreeHand)
+workers, and verifies their results.
 
 Follow tasks in the **Workers** tab while your controller stays in focus. Add
 the optional **pstack** bundle for workflows such as independent review and
@@ -31,13 +32,14 @@ multi-step implementation.
 
 - Python 3.11 or later.
 - Node.js 22.20 or later and npm for the installer.
-- Install and sign in to each agent CLI you want to use (`pi`, `codex`, `claude`, or `agy`).
+- Install and sign in to each agent CLI you want to use (`pi`, `codex`, `claude`, `agy`, or `freehand`).
 - For Rex, run a local Unix-socket Rex server and install the `rex` CLI.
 - For Herdr, use [herdr-core](https://github.com/herdrdev/herdr-core) or Herdr
   0.9.3 or later. For Pi on Herdr without core, run `herdr integration install pi`.
   To run workers headless, install herdr-core.
 - With Rex or herdr-core, use agent CLI versions that
-  [report worker status](skills/agent-workers/references/setup.md).
+  [report worker status](skills/agent-workers/references/setup.md). Freehand workers
+  use a bundled status adapter and require Rex or herdr-core.
 
 ## Install
 
@@ -81,7 +83,8 @@ reporting back.
 Your agent helps you create `~/.config/agent-workers/workers.toml` (or the
 equivalent under `$XDG_CONFIG_HOME`). Start with one worker and choose its agent
 CLI, model, and permissions. Edit the file before starting new tasks to change
-those settings. See [setup and configuration](skills/agent-workers/references/setup.md).
+those settings. See [setup and configuration](skills/agent-workers/references/setup.md),
+including the [Freehand setup](skills/agent-workers/references/setup.md#freehand).
 
 ## Optional pstack workflows
 
