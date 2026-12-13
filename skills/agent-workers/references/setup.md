@@ -9,7 +9,7 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
    - **Pi:** Run `pi --list-models <text>`. Set `provider` and model ID. `effort` accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
    - **Codex:** Use a model accepted by `codex -m`. `effort` sets `model_reasoning_effort`, such as `medium` or `high`.
    - **Claude Code:** Use an alias (`opus`, `sonnet`, `haiku`) or full model ID. `effort` sets `claude --effort`, such as `high` or `max`.
-   - **Antigravity CLI (`agy`):** Run `agy models`. Pass either an effort-suffixed ID (such as `gemini-3.8-flash-high`) without `effort`, or a base model name with `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Conflicting `effort` fails.
+   - **Antigravity CLI (`agy`):** Run `agy models`. Pass either an effort-suffixed ID (such as `gemini-3.8-flash-high`) without `effort`, or a base model name with `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Conflicting `effort` fails. For parallel writers, offer [session-only worktree trust](#agy-worktree-trust) separately from tool permissions. Leave it off unless the user explicitly opts in.
    - **Freehand:** Run `freehand models`. Set `harness = "freehand"` and choose the model, optional provider, and optional effort. See [Freehand](#freehand).
 3. Ask for each worker's permission flags. These flags set the worker's authorization for unattended runs:
 
@@ -96,6 +96,38 @@ When a harness blocks on startup, `agent-workers` leaves the brief unsent (`stat
 
 After the user clears a startup dialog on Rex or core, use `agent-workers wait <id> --recheck` to confirm idle, then `agent-workers submit <id>`. On legacy Herdr, close the task and start a fresh one.
 
+## agy worktree trust
+
+By default, agy can ask for trust on every new worktree even after you trust the
+main checkout. Tool permission flags do not cover that prompt. If `agy --help`
+lists `--settings`, you can opt in for individual workers. First open agy in the
+main checkout and decide whether to trust it. Then add this line to the relevant
+`[workers.<name>]` table in your own `workers.toml`:
+
+```toml
+trust_managed_worktrees = true
+```
+
+For each new writer, run the following from the source checkout. Use the returned
+`cwd` as the worker's `--cwd`. Add `--start-point <rev>` to branch from a specific
+revision. Choose only revisions whose project files and hooks you trust.
+
+```bash
+python3 <skill-dir>/scripts/agent-workers.py worktree-add wave-1 -b worker/wave-1
+```
+
+`worktree-add` creates a fresh linked worktree under the main checkout's
+`.worktrees/` and records its root in Git's private worktree metadata.
+It refuses existing paths. Normal `git worktree remove` also removes the record.
+
+For `run` and `check`, the launcher verifies the resolved root, its Git registration
+and the ownership record. It checks for the exact main checkout path in
+`trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. When all checks
+pass, it passes only the worktree path in agy's session `--settings`. It leaves
+the saved file and tool permissions alone. A manual worktree, a subdirectory,
+missing proof or unreadable settings leave agy's usual prompts in place.
+Do not combine the opt-in with a custom `--settings` argument.
+
 ## Worktree placement
 
 Create each concurrent writer's worktree inside the trusted main checkout and exclude `.worktrees/` locally. `agent-workers` adds `/.worktrees/` to `.git/info/exclude` itself before it creates the first task directory in a repository; the commands below do the same for a manual worktree:
@@ -152,5 +184,6 @@ See [workers.example.toml](workers.example.toml) for a complete example and [sta
 | `workers.<name>.provider` | Pi and Freehand only (`--provider`). |
 | `workers.<name>.effort` | Optional reasoning effort level. |
 | `workers.<name>.description` | Optional scope guidance for the controller when no role applies. Not passed to harnesses. |
+| `workers.<name>.trust_managed_worktrees` | agy only. Optional boolean, default `false`. See [agy worktree trust](#agy-worktree-trust). |
 | `workers.<name>.args` | Optional extra CLI flags appended last. |
 | `roles` | Optional role-to-worker mappings used by `pstack-adapter` and `agent-workers roles`. |

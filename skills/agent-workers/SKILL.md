@@ -22,6 +22,7 @@ Run `python3 <skill-dir>/scripts/agent-workers.py <command>` (Python 3.11+, JSON
 
 | Command | Purpose |
 |---|---|
+| `worktree-add <name> -b <branch> [--start-point <rev>]` | Create a managed writer worktree and a new branch from the current HEAD or specified revision. Returns `cwd`. |
 | `run <worker> --brief <file\|-> [--cwd <dir>] [--wait] [--continue-on-long-running]` | Start a worker (`-` reads stdin). `--wait` prints launch JSON then waits for settlement. |
 | `wait [<id>...] [--all] [--max-seconds <n>] [--recheck] [--continue-on-long-running]` | Wait for a state change. `--all` waits until all targets settle, returning early on problems, `long_running` (unless `--continue-on-long-running`), or unclosed `done`. |
 | `inspect <id> [--lines <n>]` | Read-only live status, elapsed time, and trailing visible lines from the task's pinned terminal (never types or mutates state). |
@@ -42,7 +43,7 @@ python3 <skill-dir>/scripts/agent-workers.py run <worker> --brief <file> --cwd <
 
 ## Delegate and verify
 
-1. **Select and isolate:** Match a role with `roles`, or choose by worker `description`. Give each concurrent writer its own worktree at `<main checkout>/.worktrees/<name>` (`--cwd`). Read-only workers may share a checkout if they write only to declared reports and `result.json` in the task directory.
+1. **Select and isolate:** Match a role with `roles`, or choose by worker `description`. Give each concurrent writer its own worktree at `<main checkout>/.worktrees/<name>` (`--cwd`). When `roles` shows `trust_managed_worktrees: true` for an agy writer, use [`worktree-add`](references/setup.md#agy-worktree-trust) for each new worktree and pass its returned `cwd` to `run`. Only the user may opt in. Read-only workers may share a checkout if they write only to declared reports and `result.json` in the task directory.
 2. **Brief:** State the goal, criteria, PR-first limit (for repository changes), absolute paths, file ownership, verification commands, outputs, and commit rule. `agent-workers` appends worker rules and the `result.json` schema.
 3. **Dispatch:** Start up to `max_active_workers` in parallel before waiting. Handle any non-running `run` state per [Problems](#problems) right away. In reactive-wakeup harnesses (Claude Code, `agy`, Codex), prefer one background `run --wait` per worker, or follow `run` immediately with a background `wait --all`. Report any core `warning` and `viewer_verification_error` right away while keeping the task monitored.
 4. **Wait and read:** Use unbounded waits in background-capable shells (add `--continue-on-long-running` if your harness already wakes you via timeout notifications and you want `long_running` flushed as NDJSON without exiting). In blocking-only shells such as Pi, use `--max-seconds 300` (with shell timeout over 300s) and never `--max-seconds 1`. Use `inspect <id>` to check live progress without touching the terminal. Report `long_running` once and keep waiting. On `done`, check `result_status` and read `result_path` and `files` (normalized absolute paths). Run follow-ups as fresh tasks.

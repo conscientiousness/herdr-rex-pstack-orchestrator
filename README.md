@@ -84,7 +84,8 @@ Your agent helps you create `~/.config/agent-workers/workers.toml` (or the
 equivalent under `$XDG_CONFIG_HOME`). Start with one worker and choose its agent
 CLI, model, and permissions. Edit the file before starting new tasks to change
 those settings. See [setup and configuration](skills/agent-workers/references/setup.md),
-including the [Freehand setup](skills/agent-workers/references/setup.md#freehand).
+including [session-only trust for agy worktrees](skills/agent-workers/references/setup.md#agy-worktree-trust)
+and [Freehand setup](skills/agent-workers/references/setup.md#freehand).
 
 ## Optional pstack workflows
 

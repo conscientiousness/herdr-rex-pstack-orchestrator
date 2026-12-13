@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify agy startup banner recovery and Rex --caller-text soft-unwrap."""
+"""Verify agy worktree trust, startup banner recovery and Rex --caller-text soft-unwrap."""
 
 import argparse
 import hashlib
@@ -39,6 +39,11 @@ for i, arg in enumerate(sys.argv):
 inline_notice = "--inline-notice" in sys.argv
 transient_auth = "--transient-auth" in sys.argv
 persistent_blocked = "--persistent-blocked" in sys.argv
+if "--require-trust" in sys.argv:
+    override = json.loads(sys.argv[sys.argv.index("--settings") + 1]) if "--settings" in sys.argv else {}
+    persistent_blocked = str(pathlib.Path.cwd()) not in override.get("trustedWorkspaces", [])
+    if override and override != {"trustedWorkspaces": [str(pathlib.Path.cwd())]}:
+        sys.exit("Unexpected session settings")
 
 if persistent_blocked:
     os.write(1, b"Trust this workspace?\r\n")
@@ -198,6 +203,7 @@ def main():
     parser.add_argument("--horch", type=Path, default=HORCH)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    args.horch = args.horch.resolve()
 
     core_bin = shutil.which("herdr-core")
     rex_bin = shutil.which("rex")
@@ -207,7 +213,7 @@ def main():
 
     output_dir = args.output.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    scratch = Path(tempfile.mkdtemp(prefix="horch-guards-e2e-"))
+    scratch = Path(tempfile.mkdtemp(prefix="horch-guards-e2e-")).resolve()
     checks = []
 
     def check(name, ok, detail=None):
@@ -250,6 +256,11 @@ def main():
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n'
         'args = ["--persistent-blocked"]\n\n'
+        '[workers.agy-managed]\n'
+        'harness = "agy"\nmodel = "fixture"\n'
+        'trust_managed_worktrees = true\nargs = ["--require-trust"]\n\n'
+        '[workers.agy-default]\n'
+        'harness = "agy"\nmodel = "fixture"\nargs = ["--require-trust"]\n\n'
         '[workers.pi-esc]\n'
         'harness = "pi"\n'
         'model = "pi-model"\n',
@@ -263,6 +274,7 @@ def main():
         and k not in ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "PI_SESSION_ID", "CLAUDECODE")
     }
     core_env.update(
+        HOME=str(core_root / "home"),
         PATH=f"{bin_dir}:{os.environ.get('PATH', os.defpath)}",
         XDG_CONFIG_HOME=str(core_root / "config"),
         XDG_STATE_HOME=str(core_root / "state"),
@@ -391,6 +403,52 @@ def main():
               and p_pblock_close.returncode == 0
               and json.loads(p_pblock_close.stdout).get("closed") is True)
 
+        # 1G. A trusted main checkout, a managed writer, and a manual sibling.
+        repo = work_dir / "project with spaces"
+        repo.mkdir()
+        for command in (["init", "-q"], ["-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                                         "commit", "-qm", "Initial", "--allow-empty"],
+                        ["worktree", "add", "-q", "-b", "manual", ".worktrees/manual"]):
+            subprocess.run(["git", *command], cwd=repo, env=core_env, check=True)
+        workers = json.loads(run_cli(args.horch, ["roles"], env=core_env).stdout)["workers"]
+        check("controller_sees_opt_in", workers["agy-managed"].get("trust_managed_worktrees")
+              and not workers["agy-default"].get("trust_managed_worktrees"))
+        created = run_cli(args.horch, ["worktree-add", "wave-1", "-b", "worker/one"], cwd=repo, env=core_env)
+        managed = repo / ".worktrees" / "wave-1"
+        check("managed_worktree_created", created.returncode == 0 and json.loads(created.stdout)["cwd"] == str(managed))
+        settings = Path(core_env["HOME"]) / ".gemini/antigravity-cli/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        saved = json.dumps({"trustedWorkspaces": [str(repo)], "toolPermission": "strict", "model": "SAVED_MODEL_ONLY"})
+        for name, worker, target, contents in (
+            ("untrusted_checkout", "agy-managed", managed, "{}"),
+            ("default_worker", "agy-default", managed, saved),
+            ("manual_sibling", "agy-managed", repo / ".worktrees/manual", saved),
+        ):
+            settings.write_text(contents)
+            launch = run_cli(args.horch, ["run", worker, "--brief", str(brief), "--cwd", str(target)], env=core_env)
+            task = json.loads(launch.stdout)
+            closed = run_cli(args.horch, ["close", task["task_id"]], env=core_env)
+            check(f"agy_{name}_requires_trust",
+                  launch.returncode == 0 and task["state"] == "start_failed" and task["submission"] == "not_sent"
+                  and json.loads(closed.stdout)["closed"] and settings.read_text() == contents
+                  and not (Path(task["task_dir"]) / "received_while_blocked").exists())
+
+        launch = run_cli(args.horch, ["run", "agy-managed", "--brief", str(brief), "--cwd", str(managed), "--wait"],
+                         env=core_env)
+        lines = [json.loads(line) for line in launch.stdout.splitlines()]
+        check("agy_managed_session_delivers_without_persisting_trust",
+              launch.returncode == 0 and len(lines) == 2 and lines[0]["submission"] == "sent"
+              and lines[1]["state"] == "done" and lines[1]["result_status"] == "completed" and lines[1]["closed"]
+              and settings.read_text() == saved
+              and "SAVED_MODEL_ONLY" not in (Path(lines[0]["task_dir"]) / "task.json").read_text())
+        conflicting = cfg_dir / "conflict.toml"
+        conflicting.write_text('[workers.custom]\nharness = "agy"\nmodel = "fixture"\n'
+                               'trust_managed_worktrees = true\nargs = ["--settings=custom.json"]\n')
+        rejected = run_cli(args.horch, ["run", "custom", "--config", str(conflicting), "--brief", str(brief),
+                                        "--cwd", str(managed)], env=core_env)
+        check("agy_custom_settings_conflict_rejected_before_launch",
+              rejected.returncode == 1 and json.loads(rejected.stdout)["error"] == "config_invalid")
+
         # Part 2: Rex caller proof and agy startup banner guard on an isolated server.
         with tempfile.TemporaryDirectory(prefix="rx-guards-", dir="/tmp") as rx_tmp:
             rx_root = Path(rx_tmp)
@@ -417,7 +475,8 @@ def main():
                 'max_active_workers = 2\n[workers.agy-banner]\nharness = "agy"\nmodel = "fixture"\n'
                 f'args = ["--banner-gate", {json.dumps(str(rex_gate))}]\n'
                 '[workers.agy-inline]\nharness = "agy"\nmodel = "fixture"\n'
-                'args = ["--transient-auth", "--inline-notice"]\n', encoding="utf-8",
+                'trust_managed_worktrees = true\n'
+                'args = ["--transient-auth", "--inline-notice", "--require-trust"]\n', encoding="utf-8",
             )
 
             rx_env = {
@@ -426,6 +485,7 @@ def main():
                 and k not in ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "PI_SESSION_ID", "CLAUDECODE")
             }
             rx_env.update(
+                HOME=core_env["HOME"],
                 PATH=f"{rx_bin}:{os.environ.get('PATH', os.defpath)}",
                 XDG_CONFIG_HOME=str(rx_root / "config"),
                 XDG_STATE_HOME=str(rx_root / "state"),
@@ -507,7 +567,8 @@ def main():
 
                 p_rex_inline = run_cli(
                     args.horch,
-                    ["run", "agy-inline", "--brief", str(brief), "--caller-text", long_token, "--wait"],
+                    ["run", "agy-inline", "--brief", str(brief), "--caller-text", long_token,
+                     "--cwd", str(managed), "--wait"],
                     env=call_env, cwd=rx_work,
                 )
                 rex_inline_lines = [json.loads(line) for line in p_rex_inline.stdout.splitlines() if line.strip()]
@@ -517,6 +578,7 @@ def main():
                       and rex_inline_lines[0].get("submission") == "sent"
                       and rex_inline_lines[1].get("state") == "done"
                       and rex_inline_lines[1].get("closed") is True
+                      and settings.read_text() == saved
                       and not (Path(rex_inline_lines[0]["task_dir"]) / "received_before_settled").exists(),
                       rex_inline_lines)
             finally:
