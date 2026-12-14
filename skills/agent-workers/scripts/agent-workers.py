@@ -71,33 +71,25 @@ PANES_PER_TAB = 4
 WORKER_RULES = """\
 ## Worker rules
 
-- Write your output files first in the task directory or assigned workspace (not harness artifact directories). Write `result.json` last.
-- Resolve routine, reversible choices from the assignment and repository conventions. Record material assumptions in your report.
-- If required input or authorization is missing, finish independent work and return `result.json` with status `blocked` and the specific question for the controller. Do not open an interactive question for the user.
-- Do not run `herdr`, `rex`, `agent-workers`, or its `horch` alias.
-- You may use your own subagents unless the assignment restricts delegation. Complete a no-delegation assignment yourself.
+Use assignment and repo conventions for routine reversible choices. Report material assumptions. Never run herdr, rex, agent-workers or horch. Subagents are allowed unless restricted. Complete no-delegation tasks yourself.
+
+Write outputs in the task directory or assigned workspace, never harness artifact directories. If input or authority is missing, finish independent work and return blocked with a specific question for the controller. Never ask users interactively.
 
 Write `result.json` at exactly this path:
 
     {result_path}
 
-It must be one JSON object with exactly these keys:
+Write it last as one object with exactly these keys:
 
-    {{
-      "task_id": "{task_id}",
-      "nonce": "{nonce}",
-      "status": "completed",
-      "summary": "One or two sentences.",
-      "files": [],
-      "question": null
-    }}
+    {{"task_id": "{task_id}", "nonce": "{nonce}", "status": "completed", "summary": "One or two sentences.", "files": [], "question": null}}
 
-`status` is `completed`, `blocked`, or `failed`. `files` lists the output files you wrote as absolute paths (or paths relative to the directory of `result.json` for files inside the task directory). `question` is required when `status` is `blocked`, else null.
+Use completed, failed or blocked. Only blocked requires a question, otherwise null. List written outputs as absolute paths or task-relative paths for files inside the task directory.
 """
 
 
-def emit(obj):
-    print(json.dumps(obj, ensure_ascii=False), flush=True)
+def emit(obj, *, compact=False):
+    separators = (",", ":") if compact else None
+    print(json.dumps(obj, ensure_ascii=False, separators=separators), flush=True)
 
 
 def fail(code, message, herdr_payload=None, hint=None):
@@ -1341,6 +1333,25 @@ def dispatch_context(args):
     return caller, binary
 
 
+def emit_task(row, *, compact, launch=False):
+    """Shorten only healthy events. A running wait row can indicate a timeout."""
+    if (not compact or not row.get("startup_ready") or row.get("submission") != "sent"
+            or row.get("message") or row.get("warning") or row.get("viewer_verification_error")
+            or (row.get("viewer") and not row.get("viewer_verified"))):
+        return emit(row)
+    if launch and row.get("state") == "running" and row.get("native_status") in ("working", "idle", "done"):
+        keys = ("task_id", "worker", "backend", "state", "startup_ready", "submission",
+                "execution_observed", "native_status")
+    elif (not launch and row.get("state") == "done" and row.get("closed") and row.get("settled_by") == "native"
+          and row.get("result_verdict") == "valid" and row.get("result_status") == "completed"
+          and row.get("native_status") in ("idle", "done")):
+        keys = ("task_id", "state", "result_status", "result_verdict", "settled_by", "closed",
+                "submission", "summary", "result_path", "files", "question")
+    else:
+        return emit(row)
+    emit({key: row[key] for key in keys if key in row}, compact=True)
+
+
 def cmd_run(args):
     continue_on_long_running = bool(getattr(args, "continue_on_long_running", False))
     if args.max_seconds is not None and not args.wait:
@@ -1373,12 +1384,12 @@ def cmd_run(args):
         binding = core.new_binding(binary)
     launched = start_task(config, args.worker, brief_text, resolve_cwd(args.cwd),
                           caller_pane=args.caller_pane, caller_text=args.caller_text, binding=binding, caller=caller)
-    emit(launched)
+    emit_task(launched, compact=args.compact, launch=True)
     if args.wait:
         info = make_info(launched["task_id"])
         wait_until_change([info], config, args.max_seconds,
                           continue_on_long_running=continue_on_long_running)
-        emit(wait_line(info))
+        emit_task(wait_line(info), compact=args.compact)
 
 
 def start_task(config, worker_name, brief_text, cwd, *, skip_if_full=False,
@@ -2489,7 +2500,7 @@ def cmd_wait(args):
     wait_until_change(infos, config, args.max_seconds, wait_all=args.all,
                       continue_on_long_running=bool(getattr(args, "continue_on_long_running", False)))
     for info in infos:
-        emit(wait_line(info))
+        emit_task(wait_line(info), compact=getattr(args, "compact", False))
 
 
 def wait_until_change(infos, config, max_seconds, wait_all=False, continue_on_long_running=False):
@@ -3267,6 +3278,10 @@ def build_parser():
                         help="emit a long_running NDJSON line and keep waiting until settlement or --max-seconds")
     add_config_arguments(p_wait)
     p_wait.set_defaults(func=cmd_wait)
+
+    for command in (p_run, p_wait):
+        command.add_argument("--compact", action="store_true",
+                             help="shorten healthy launches and closed native successes, keeping diagnostics in full")
 
     p_inspect = sub.add_parser("inspect", help="read-only terminal status and visible tail lines for one task")
     p_inspect.add_argument("task_id", help="task to inspect")
