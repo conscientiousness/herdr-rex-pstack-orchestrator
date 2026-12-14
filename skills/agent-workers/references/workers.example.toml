@@ -52,14 +52,6 @@ args = ["--mode", "auto"]
 # Uncomment to disable it, including for older agy versions without --settings.
 # trust_managed_worktrees = false
 
-[workers.freehand]
-description = "Implementation or review through a fresh Freehand session."
-harness = "freehand"
-provider = "openai-responses"
-model = "gpt-6.1-sol"
-effort = "high"
-# Freehand has no sandbox or per-tool approval. Requires Rex or herdr-core.
-
 # Optional role routing for pstack-adapter (resolved by `agent-workers roles`).
 # Single roles name one worker; panel roles list one worker per fresh task.
 # Custom roles (such as "research" or "audit") are also supported.

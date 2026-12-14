@@ -32,8 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from core_backend import fingerprint as core_fingerprint
-from worker_runtime import (ALL_HARNESS_PROCESS_NAMES, CONTROLLER_SESSION_ENV, HARNESSES, WORKER_UNSET_ENV,
-                            freehand_extra_args_valid, worker_command, worker_environment)
+from worker_runtime import ALL_HARNESS_PROCESS_NAMES, CONTROLLER_SESSION_ENV, HARNESSES, WORKER_UNSET_ENV, worker_environment
 
 CONFIG_TOP_KEYS = {"max_active_workers", "notify_after_minutes", "workers", "roles"}
 WORKER_KEYS = {"harness", "model", "provider", "effort", "args", "description", "trust_managed_worktrees"}
@@ -734,8 +733,6 @@ def load_config(path=None, *, profile=None):
         extra = spec.get("args", [])
         if not isinstance(extra, list) or not all(isinstance(item, str) for item in extra):
             fail("config_invalid", f"worker {name!r} args must be a list of strings")
-        if harness == "freehand" and not freehand_extra_args_valid(extra):
-            fail("config_invalid", f"worker {name!r} Freehand args may only set --api-base and --api-key-env")
         custom_settings = any(arg.partition("=")[0] in ("--settings", "-settings") for arg in extra)
         trust = spec.get("trust_managed_worktrees", harness == "agy" and not custom_settings)
         if "trust_managed_worktrees" in spec and (harness != "agy" or not isinstance(trust, bool)):
@@ -1281,8 +1278,7 @@ def require_rex_context(claimed, caller_text):
     process = rex.block_process(binding, block_id)
     child, foreground = process.get("child") or {}, process.get("foreground") or {}
     ancestors = process_ancestors(stop_at=child.get("pid"))
-    needs_screen = (bool(controllers) or caller_text is not None
-                    or rex_foreground_harness(process, ("freehand",)) or controller_process_ancestor(ancestors))
+    needs_screen = bool(controllers) or controller_process_ancestor(ancestors) or caller_text is not None
     screen_hash = None
     if child.get("pid") in ancestors and not needs_screen:
         method = "process_ancestry"
@@ -1379,7 +1375,7 @@ def cmd_run(args):
     worker = config["workers"].get(args.worker)
     binding = caller.get("binding") if caller else None
     if binding is None and binary is None and worker is not None:
-        require_legacy_support((worker["harness"],))
+        require_legacy_integrations((worker["harness"],))
     if binary:
         binding = core.new_binding(binary)
     launched = start_task(config, args.worker, brief_text, resolve_cwd(args.cwd),
@@ -1822,8 +1818,7 @@ def start_rex_task(config, worker_name, brief_text, cwd, skip_if_full, caller):
         write_json(directory / "task.json", task)
         # The Rex server's PATH can lack the controller's shims (e.g. mise node for Pi).
         command = [sys.executable, str(Path(__file__).resolve()), "--exec-rex-worker",
-                   worker_environment().get("PATH", os.defpath),
-                   *worker_command(worker["harness"], os.path.abspath(program), argv)]
+                   worker_environment().get("PATH", os.defpath), os.path.abspath(program), *argv]
         try:
             try:
                 placement = rex.launch(binding, caller["window_id"], windows, command, cwd, PANES_PER_TAB)
@@ -3066,11 +3061,9 @@ def legacy_integration_status(harness):
     return {"status": "unknown", "version": None}
 
 
-def require_legacy_support(harnesses):
+def require_legacy_integrations(harnesses):
     for harness in dict.fromkeys(harnesses):
         spec = HARNESSES[harness]
-        if spec.native_adapter:
-            fail("backend_unsupported", f"{spec.label} workers require Rex or herdr-core; the legacy Herdr backend is unsupported")
         if spec.legacy_session_source and legacy_integration_status(harness)["status"] == "not_installed":
             fail(f"{harness}_integration_missing",
                  f"{spec.label} requires the Herdr integration; install it with herdr integration install {harness}")
@@ -3164,7 +3157,7 @@ def cmd_check(args):
     if unknown:
         fail("unknown_worker", f"no worker named {', '.join(unknown)} in {cfg_path}")
     if binding is None:
-        require_legacy_support(config["workers"][name]["harness"] for name in names)
+        require_legacy_integrations(config["workers"][name]["harness"] for name in names)
     cwd = resolve_cwd(args.cwd)
     deadline = time.monotonic() + args.max_seconds
     pending = list(names)
