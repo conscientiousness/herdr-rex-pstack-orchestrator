@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """agent-workers - start, watch, and close worker agents in Herdr or Rex.
 
-Core of the agent-workers skill. Subcommands: run, wait, inspect, list, roles, close, submit, verify-viewer, detect, check, stats.
+Core of the agent-workers skill. Use --help for the command list.
 Python 3.11+, standard library only. Every command prints JSON on stdout;
 errors are one {"error": code, "message": text} object with exit status 1.
 """
@@ -36,7 +36,7 @@ from worker_runtime import (ALL_HARNESS_PROCESS_NAMES, CONTROLLER_SESSION_ENV, H
                             freehand_extra_args_valid, worker_command, worker_environment)
 
 CONFIG_TOP_KEYS = {"max_active_workers", "notify_after_minutes", "workers", "roles"}
-WORKER_KEYS = {"harness", "model", "provider", "effort", "args", "description"}
+WORKER_KEYS = {"harness", "model", "provider", "effort", "args", "description", "trust_managed_worktrees"}
 WORKER_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,15}")
 PROFILE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 CONFIG_PROFILE_ENV = "AGENT_WORKERS_PROFILE"
@@ -322,6 +322,69 @@ def repo_tasks_root(cwd):
         if git_output(checkout, "check-ignore", "-q", "--no-index", probe) is None:
             return None
     return checkout / REPO_TASKS_DIR
+
+
+def worktree_marker(cwd):
+    """Locate our ownership record in Git's private metadata for this linked root."""
+    checkout = cwd.parent.parent
+    if cwd.parent.name != ".worktrees" or cwd.name == ".tasks":
+        return None
+    common = checkout / ".git"
+    metadata = git_output(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir",
+                          "--git-dir", "--show-toplevel")
+    if not metadata:
+        return None
+    paths = metadata.splitlines()
+    if len(paths) != 3 or paths[0] != str(common) or paths[2] != str(cwd):
+        return None
+    admin = Path(paths[1])
+    if admin.parent != common / "worktrees" or admin.resolve(strict=True) != admin:
+        return None
+    backlink = (admin / "gitdir").read_text(encoding="utf-8").rstrip("\n")
+    if (admin / backlink).resolve(strict=True) != cwd / ".git":
+        return None
+    return admin / "agent-workers-root"
+
+
+def cmd_worktree_add(args):
+    name = args.name
+    if (name != Path(name).name or name in ("", "..", ".tasks")
+            or name != name.strip() or len(name.splitlines()) != 1):
+        fail("invalid_arguments", "use a single worktree name other than .tasks")
+    tasks = repo_tasks_root(Path.cwd())
+    if tasks is None or tasks.parent.resolve() != tasks.parent:
+        fail("worktree_error", "a main checkout with a local, ignored .worktrees directory is required")
+    cwd = tasks.parent / name
+    if os.path.lexists(cwd):
+        fail("worktree_error", f"refusing to adopt an existing path: {cwd}")
+    result = subprocess.run(["git", "worktree", "add", "-b", args.branch, "--", str(cwd), args.start_point],
+                            capture_output=True, text=True)
+    if result.returncode:
+        fail("worktree_error", result.stderr.strip() or "git worktree add failed")
+    try:
+        marker = worktree_marker(cwd)
+        if marker is None:
+            fail("worktree_error", f"created {cwd} but could not verify the linked worktree")
+        with marker.open("x", encoding="utf-8") as record:
+            record.write(str(cwd))
+    except OSError as exc:
+        fail("worktree_error", f"created {cwd} but could not record ownership: {exc}")
+    emit({"cwd": str(cwd), "branch": args.branch})
+
+
+def agy_session_trust(cwd):
+    # Never forward saved settings or include the main checkout in the override.
+    try:
+        marker = worktree_marker(cwd)
+        if marker is None or marker.is_symlink() or marker.read_text(encoding="utf-8") != str(cwd):
+            return False
+        settings = Path.home() / ".gemini/antigravity-cli/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        trusted = data.get("trustedWorkspaces") if isinstance(data, dict) else None
+        return (isinstance(trusted, list) and all(isinstance(path, str) for path in trusted)
+                and str(cwd.parent.parent) in trusted)
+    except (OSError, ValueError, RuntimeError):
+        return False
 
 
 def reserve_task_dir(cwd):
@@ -681,12 +744,18 @@ def load_config(path=None, *, profile=None):
             fail("config_invalid", f"worker {name!r} args must be a list of strings")
         if harness == "freehand" and not freehand_extra_args_valid(extra):
             fail("config_invalid", f"worker {name!r} Freehand args may only set --api-base and --api-key-env")
+        trust = spec.get("trust_managed_worktrees", False)
+        if "trust_managed_worktrees" in spec and (harness != "agy" or not isinstance(trust, bool)):
+            fail("config_invalid", f"worker {name!r} trust_managed_worktrees must be a boolean for agy only")
+        if trust and any(arg.partition("=")[0] in ("--settings", "-settings") for arg in extra):
+            fail("config_invalid", f"worker {name!r} cannot combine trust_managed_worktrees with --settings")
         workers[name] = {
             "harness": harness,
             "model": model,
             "provider": provider,
             "effort": effort,
             "args": extra,
+            "trust_managed_worktrees": trust,
             "description": spec.get("description"),
         }
     return {"max_active_workers": max_active, "notify_after_minutes": notify_minutes,
@@ -804,7 +873,7 @@ def label_worker_pane(pane_id, worker, harness):
         pass
 
 
-def launch_args(worker, directory):
+def launch_args(worker, directory, cwd=None):
     spec = HARNESSES[worker["harness"]]
     args = []
     if spec.provider_flag and worker["provider"]:
@@ -814,11 +883,13 @@ def launch_args(worker, directory):
         args += [arg.format(effort=worker["effort"]) for arg in spec.effort_args]
     if spec.add_task_dir:
         args += ["--add-dir", str(directory)]
+    if worker.get("trust_managed_worktrees") and cwd is not None and agy_session_trust(cwd):
+        args += ["--settings", json.dumps({"trustedWorkspaces": [str(cwd)]})]
     return args + list(worker["args"])
 
 
-def native_launch_args(worker, directory, backend):
-    args = launch_args(worker, directory)
+def native_launch_args(worker, directory, cwd, backend):
+    args = launch_args(worker, directory, cwd)
     spec = HARNESSES[worker["harness"]]
     if spec.native_no_daemon:
         if any(arg == "--daemon" or arg.startswith(("--daemon=", "--no-daemon=")) for arg in args):
@@ -1721,7 +1792,7 @@ def start_rex_task(config, worker_name, brief_text, cwd, skip_if_full, caller):
         task_id, directory = reserve_task_dir(cwd)
         nonce = secrets.token_hex(8)
         agent = "horch-" + task_id[2:]
-        argv = native_launch_args(worker, directory, "Rex")
+        argv = native_launch_args(worker, directory, cwd, "Rex")
         label = f"{worker_label(worker_name, worker['harness'])} · {nonce}"
         binding = dict(context, window=None, block=None, label=label, harness=worker["harness"])
         task = {"task_id": task_id, "nonce": nonce, "worker": worker_name,
@@ -1791,7 +1862,7 @@ def start_core_task(config, worker_name, brief_text, cwd, skip_if_full, caller_p
                  f"max_active_workers = {config['max_active_workers']}; invalid tasks: {invalid}")
         task_id, directory = reserve_task_dir(cwd)
         nonce = secrets.token_hex(8)
-        argv = native_launch_args(worker, directory, "core")
+        argv = native_launch_args(worker, directory, cwd, "core")
         binding = dict(binding, terminal="horch-" + task_id[2:], name="horch-" + task_id[2:], nonce=nonce)
         task = {"task_id": task_id, "nonce": nonce, "worker": worker_name,
                 "harness": worker["harness"], "model": worker["model"], "cwd": str(cwd),
@@ -1942,7 +2013,7 @@ def start_legacy_task(config, worker_name, brief_text, cwd, skip_if_full, caller
             "tab_id": tab_id,
             "workspace_id": caller["workspace_id"],
             "controller_verification": caller["controller_verification"],
-            "argv": launch_args(worker, directory),
+            "argv": launch_args(worker, directory, cwd),
             "backend": {"kind": "legacy", "socket_path": os.environ.get("HERDR_SOCKET_PATH")},
             "created_at": iso_now(),
         }
@@ -2645,13 +2716,8 @@ def cmd_stats(args):
     })
 
 
-def _worker_role_summary(name, workers):
-    spec = workers.get(name)
-    if spec is None:
-        return {"worker": name, "configured": False}
+def _worker_summary(spec):
     summary = {
-        "worker": name,
-        "configured": True,
         "harness": spec["harness"],
         "model": spec["model"],
         "effort": spec["effort"],
@@ -2659,7 +2725,15 @@ def _worker_role_summary(name, workers):
     }
     if spec.get("provider"):
         summary["provider"] = spec["provider"]
+    if spec["trust_managed_worktrees"]:
+        summary["trust_managed_worktrees"] = True
     return summary
+
+
+def _worker_role_summary(name, workers):
+    if name not in workers:
+        return {"worker": name, "configured": False}
+    return {"worker": name, "configured": True, **_worker_summary(workers[name])}
 
 
 def _resolve_role_entry(role_name, assigned, workers):
@@ -2744,17 +2818,7 @@ def cmd_roles(args):
         })
         return
 
-    worker_summaries = {}
-    for name, spec in sorted(workers.items()):
-        summary = {
-            "harness": spec["harness"],
-            "model": spec["model"],
-            "effort": spec["effort"],
-            "description": spec["description"],
-        }
-        if spec.get("provider"):
-            summary["provider"] = spec["provider"]
-        worker_summaries[name] = summary
+    worker_summaries = {name: _worker_summary(spec) for name, spec in sorted(workers.items())}
     emit({
         "config_path": str(cfg_path),
         "profile": cfg_profile,
@@ -3174,6 +3238,12 @@ def build_parser():
         description="Start worker agents in Rex or Herdr, give each one task, and wait for the result.",
     )
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    p_tree = sub.add_parser("worktree-add", help="create a new managed writer worktree under .worktrees/")
+    p_tree.add_argument("name", help="new directory name inside the main checkout's .worktrees/")
+    p_tree.add_argument("-b", "--branch", required=True, help="new branch name")
+    p_tree.add_argument("--start-point", default="HEAD", help="starting revision (default: HEAD)")
+    p_tree.set_defaults(func=cmd_worktree_add)
 
     p_run = sub.add_parser("run", help="start a worker and submit one task")
     p_run.add_argument("worker", help="worker name from workers.toml")
