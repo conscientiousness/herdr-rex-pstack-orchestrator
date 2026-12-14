@@ -48,9 +48,9 @@ harness = "agy"
 # or a base model name with `effort`.
 model = "gemini-3.8-flash-high"
 args = ["--mode", "auto"]
-# Optional for agy with --settings. Trust only worktree-add roots for this
-# session when the main checkout is already trusted. See setup.md.
-# trust_managed_worktrees = true
+# Session trust defaults to on for managed worktrees of trusted checkouts.
+# Uncomment to disable it, including for older agy versions without --settings.
+# trust_managed_worktrees = false
 
 [workers.freehand]
 description = "Implementation or review through a fresh Freehand session."

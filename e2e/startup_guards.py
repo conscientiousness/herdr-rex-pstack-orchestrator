@@ -256,11 +256,15 @@ def main():
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n'
         'args = ["--persistent-blocked"]\n\n'
-        '[workers.agy-managed]\n'
-        'harness = "agy"\nmodel = "fixture"\n'
-        'trust_managed_worktrees = true\nargs = ["--require-trust"]\n\n'
         '[workers.agy-default]\n'
-        'harness = "agy"\nmodel = "fixture"\nargs = ["--require-trust"]\n\n'
+        'harness = "agy"\nmodel = "fixture"\n'
+        'args = ["--require-trust"]\n\n'
+        '[workers.agy-disabled]\n'
+        'harness = "agy"\nmodel = "fixture"\ntrust_managed_worktrees = false\n'
+        'args = ["--require-trust"]\n\n'
+        '[workers.agy-custom]\n'
+        'harness = "agy"\nmodel = "fixture"\n'
+        'args = ["--settings=custom.json", "--require-trust"]\n\n'
         '[workers.pi-esc]\n'
         'harness = "pi"\n'
         'model = "pi-model"\n',
@@ -411,8 +415,11 @@ def main():
                         ["worktree", "add", "-q", "-b", "manual", ".worktrees/manual"]):
             subprocess.run(["git", *command], cwd=repo, env=core_env, check=True)
         workers = json.loads(run_cli(args.horch, ["roles"], env=core_env).stdout)["workers"]
-        check("controller_sees_opt_in", workers["agy-managed"].get("trust_managed_worktrees")
-              and not workers["agy-default"].get("trust_managed_worktrees"))
+        check("controller_sees_effective_worktree_trust",
+              workers["agy-default"].get("trust_managed_worktrees") is True
+              and workers["agy-disabled"].get("trust_managed_worktrees") is False
+              and workers["agy-custom"].get("trust_managed_worktrees") is False
+              and "trust_managed_worktrees" not in workers["pi-esc"])
         created = run_cli(args.horch, ["worktree-add", "wave-1", "-b", "worker/one"], cwd=repo, env=core_env)
         managed = repo / ".worktrees" / "wave-1"
         check("managed_worktree_created", created.returncode == 0 and json.loads(created.stdout)["cwd"] == str(managed))
@@ -420,20 +427,24 @@ def main():
         settings.parent.mkdir(parents=True, exist_ok=True)
         saved = json.dumps({"trustedWorkspaces": [str(repo)], "toolPermission": "strict", "model": "SAVED_MODEL_ONLY"})
         for name, worker, target, contents in (
-            ("untrusted_checkout", "agy-managed", managed, "{}"),
-            ("default_worker", "agy-default", managed, saved),
-            ("manual_sibling", "agy-managed", repo / ".worktrees/manual", saved),
+            ("untrusted_checkout", "agy-default", managed, "{}"),
+            ("disabled_worker", "agy-disabled", managed, saved),
+            ("custom_settings", "agy-custom", managed, saved),
+            ("manual_sibling", "agy-default", repo / ".worktrees/manual", saved),
         ):
             settings.write_text(contents)
             launch = run_cli(args.horch, ["run", worker, "--brief", str(brief), "--cwd", str(target)], env=core_env)
             task = json.loads(launch.stdout)
             closed = run_cli(args.horch, ["close", task["task_id"]], env=core_env)
+            if worker == "agy-custom":
+                argv = json.loads((Path(task["task_dir"]) / "task.json").read_text())["argv"]
+                check("agy_keeps_custom_settings", "--settings=custom.json" in argv and "--settings" not in argv)
             check(f"agy_{name}_requires_trust",
                   launch.returncode == 0 and task["state"] == "start_failed" and task["submission"] == "not_sent"
                   and json.loads(closed.stdout)["closed"] and settings.read_text() == contents
                   and not (Path(task["task_dir"]) / "received_while_blocked").exists())
 
-        launch = run_cli(args.horch, ["run", "agy-managed", "--brief", str(brief), "--cwd", str(managed), "--wait"],
+        launch = run_cli(args.horch, ["run", "agy-default", "--brief", str(brief), "--cwd", str(managed), "--wait"],
                          env=core_env)
         lines = [json.loads(line) for line in launch.stdout.splitlines()]
         check("agy_managed_session_delivers_without_persisting_trust",
@@ -475,7 +486,6 @@ def main():
                 'max_active_workers = 2\n[workers.agy-banner]\nharness = "agy"\nmodel = "fixture"\n'
                 f'args = ["--banner-gate", {json.dumps(str(rex_gate))}]\n'
                 '[workers.agy-inline]\nharness = "agy"\nmodel = "fixture"\n'
-                'trust_managed_worktrees = true\n'
                 'args = ["--transient-auth", "--inline-notice", "--require-trust"]\n', encoding="utf-8",
             )
 

@@ -9,7 +9,7 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
    - **Pi:** Run `pi --list-models <text>`. Set `provider` and model ID. `effort` accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
    - **Codex:** Use a model accepted by `codex -m`. `effort` sets `model_reasoning_effort`, such as `medium` or `high`.
    - **Claude Code:** Use an alias (`opus`, `sonnet`, `haiku`) or full model ID. `effort` sets `claude --effort`, such as `high` or `max`.
-   - **Antigravity CLI (`agy`):** Run `agy models`. Pass either an effort-suffixed ID (such as `gemini-3.8-flash-high`) without `effort`, or a base model name with `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Conflicting `effort` fails. For parallel writers, offer [session-only worktree trust](#agy-worktree-trust) separately from tool permissions. Leave it off unless the user explicitly opts in.
+   - **Antigravity CLI (`agy`):** Run `agy models`. Pass either an effort-suffixed ID (such as `gemini-3.8-flash-high`) without `effort`, or a base model name with `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Conflicting `effort` fails. Explain the [default session-only worktree trust](#agy-worktree-trust) separately from tool permissions.
    - **Freehand:** Run `freehand models`. Set `harness = "freehand"` and choose the model, optional provider, and optional effort. See [Freehand](#freehand).
 3. Ask for each worker's permission flags. These flags set the worker's authorization for unattended runs:
 
@@ -98,15 +98,20 @@ After the user clears a startup dialog on Rex or core, use `agent-workers wait <
 
 ## agy worktree trust
 
-By default, agy can ask for trust on every new worktree even after you trust the
-main checkout. Tool permission flags do not cover that prompt. If `agy --help`
-lists `--settings`, you can opt in for individual workers. First open agy in the
-main checkout and decide whether to trust it. Then add this line to the relevant
-`[workers.<name>]` table in your own `workers.toml`:
+Agent Workers enables session-only trust by default for agy workers in managed
+worktrees of a trusted main checkout. First open agy in the main checkout and
+decide whether to trust it. Tool permission flags are separate.
+
+To disable session trust for a worker, or if `agy --help` lacks `--settings`,
+add this line to its `[workers.<name>]` table in `workers.toml`:
 
 ```toml
-trust_managed_worktrees = true
+trust_managed_worktrees = false
 ```
+
+A custom `--settings` in `args` takes precedence over the default. Explicitly
+setting `trust_managed_worktrees = true` alongside it fails configuration
+validation. `agent-workers roles` reports the effective value for each agy worker.
 
 For each new writer, run the following from the source checkout. Use the returned
 `cwd` as the worker's `--cwd`. Add `--start-point <rev>` to branch from a specific
@@ -126,7 +131,6 @@ and the ownership record. It checks for the exact main checkout path in
 pass, it passes only the worktree path in agy's session `--settings`. It leaves
 the saved file and tool permissions alone. A manual worktree, a subdirectory,
 missing proof or unreadable settings leave agy's usual prompts in place.
-Do not combine the opt-in with a custom `--settings` argument.
 
 ## Worktree placement
 
@@ -184,6 +188,6 @@ See [workers.example.toml](workers.example.toml) for a complete example and [sta
 | `workers.<name>.provider` | Pi and Freehand only (`--provider`). |
 | `workers.<name>.effort` | Optional reasoning effort level. |
 | `workers.<name>.description` | Optional scope guidance for the controller when no role applies. Not passed to harnesses. |
-| `workers.<name>.trust_managed_worktrees` | agy only. Optional boolean, default `false`. See [agy worktree trust](#agy-worktree-trust). |
+| `workers.<name>.trust_managed_worktrees` | agy only. Defaults to `true` unless `args` supplies `--settings`. See [agy worktree trust](#agy-worktree-trust). |
 | `workers.<name>.args` | Optional extra CLI flags appended last. |
 | `roles` | Optional role-to-worker mappings used by `pstack-adapter` and `agent-workers roles`. |
