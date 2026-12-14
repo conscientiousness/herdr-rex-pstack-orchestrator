@@ -15,6 +15,12 @@ Operational reference for `agent-workers` states, delivery semantics, and termin
 
 Normal delivery requires a finished native turn and a valid six-key `result.json` matching `task_id` and `nonce` (`settled_by: "native"`). If `submission` is `"sent"`, work was observed, native status drops to `null` (not `working`, `blocked`, or `error`), and a valid `result.json` plus any declared `files` stays untouched for at least 15 seconds across two live null-status checks, `agent-workers` delivers it with `settled_by: "result_file"`.
 
+## Compact output
+
+`run --compact` shortens healthy launches to task ID, worker, backend when available, state and submission progress. `wait --compact` shortens closed, successful native deliveries to task ID, state, submission, closure, settlement source, verdict, outcome, summary, result path, files and question. `run --wait --compact` applies both and still flushes the launch immediately.
+
+Warnings, timeouts, long-running notices, problems and file-based fallback keep full diagnostics. Stored records and lifecycle checks are unchanged. Omit `--compact` when you need launch metadata. For a closed task, `wait <id>` returns the full outcome without resubmission.
+
 ## Task states
 
 | State | Meaning | Action |

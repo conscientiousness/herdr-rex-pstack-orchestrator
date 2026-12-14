@@ -222,7 +222,7 @@ def main():
         )
         proc_b = subprocess.Popen(
             [sys.executable, str(args.horch), "run", "ok-w", "--brief", str(brief_b),
-             "--cwd", str(work_dir), "--profile", "only-prof", "--wait"],
+             "--cwd", str(work_dir), "--profile", "only-prof", "--wait", "--compact"],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:
@@ -237,6 +237,8 @@ def main():
                   and bool(launch_a.get("task_id"))
                   and bool(launch_b.get("task_id"))
                   and launch_a["task_id"] != launch_b["task_id"]
+                  and launch_b["submission"] == "sent"
+                  and "task_dir" in launch_a and "task_dir" not in launch_b
                   and still_waiting)
 
             gate_a.touch()
@@ -251,6 +253,14 @@ def main():
                   and done_a.get("state") == "done" and done_a.get("result_status") == "completed" and done_a.get("closed") is True
                   and done_b.get("task_id") == launch_b.get("task_id")
                   and done_b.get("state") == "done" and done_b.get("result_status") == "completed" and done_b.get("closed") is True)
+            full = run_cli(args.horch, ["wait", "--profile", "only-prof", launch_b["task_id"]], env=env)
+            full_b = json.loads(full.stdout)
+            check("compact_delivery_keeps_result_and_full_wait_remains_available",
+                  full.returncode == 0 and done_b["summary"] == "run-wait ok"
+                  and done_b["settled_by"] == "native" and done_b["result_verdict"] == "valid"
+                  and Path(done_b["result_path"]).is_file() and done_b["question"] is None
+                  and "native_status" in full_b and "native_status" not in done_b
+                  and all(full_b[key] == value for key, value in done_b.items()))
         finally:
             for p in (proc_a, proc_b):
                 if p.poll() is None:
@@ -263,7 +273,7 @@ def main():
         p_timeout = run_cli(
             args.horch,
             ["run", "ok-w", "--brief", str(brief_t), "--cwd", str(work_dir),
-             "--profile", "only-prof", "--wait", "--max-seconds", "1"],
+             "--profile", "only-prof", "--wait", "--compact", "--max-seconds", "1"],
             env=env,
         )
         t_lines = [json.loads(line) for line in p_timeout.stdout.splitlines() if line.strip()]
@@ -272,22 +282,24 @@ def main():
               and len(t_lines) == 2
               and t_lines[0]["state"] == "running"
               and t_lines[1]["state"] == "running"
+              and t_lines[1]["native_status"] == "working" and t_lines[1]["summary"] is None
               and t_lines[1]["closed"] is False)
         gate_t.touch()
         p_followup = run_cli(
             args.horch,
-            ["wait", "--profile", "only-prof", "--max-seconds", "30", t_lines[0]["task_id"]],
+            ["wait", "--compact", "--profile", "only-prof", "--max-seconds", "30", t_lines[0]["task_id"]],
             env=env,
         )
         followup = json.loads(p_followup.stdout.strip()) if p_followup.stdout.strip() else {}
         check("followup_wait_after_timeout_delivers",
-              p_followup.returncode == 0 and followup.get("state") == "done" and followup.get("closed") is True)
+              p_followup.returncode == 0 and followup.get("state") == "done" and followup.get("closed") is True
+              and followup["summary"] == "run-wait ok" and "viewer" not in followup)
 
         # 4. start_failed returns immediately with 2 NDJSON lines (no hang)
         p_bad = run_cli(
             args.horch,
             ["run", "bad-w", "--brief", str(brief_plain), "--cwd", str(work_dir),
-             "--profile", "only-prof", "--wait"],
+             "--profile", "only-prof", "--wait", "--compact"],
             env=env,
             timeout=30,
         )
@@ -296,7 +308,9 @@ def main():
               p_bad.returncode == 0
               and len(bad_lines) == 2
               and bad_lines[0]["state"] == "start_failed"
+              and bad_lines[0]["task_dir"] and bad_lines[0]["message"]
               and bad_lines[1]["state"] == "start_failed"
+              and bad_lines[1]["message"] and "native_status" in bad_lines[1]
               and bad_lines[1]["submission"] == "not_sent"
               and bad_lines[1]["closed"] is False)
         p_close = run_cli(args.horch, ["close", bad_lines[0]["task_id"]], env=env)
@@ -311,12 +325,13 @@ def main():
         rel_report = "../../../../work/nested/report.md"
         p_stdin = run_cli(
             args.horch,
-            ["run", "ok-w", "--brief", "-", "--cwd", str(work_dir), "--profile", "only-prof", "--wait"],
+            ["run", "ok-w", "--brief", "-", "--cwd", str(work_dir), "--profile", "only-prof", "--wait", "--compact"],
             env=env,
             input_text=f"# Stdin brief\nFILES={json.dumps(['local.txt', str(report_file), rel_report])}\n",
         )
         stdin_lines = [json.loads(line) for line in p_stdin.stdout.splitlines() if line.strip()]
-        expected_local = os.path.normpath(os.path.join(stdin_lines[0]["task_dir"], "local.txt")) if len(stdin_lines) >= 1 else ""
+        tasks = scratch / "state" / "agent-workers" / "tasks"
+        expected_local = str(tasks / stdin_lines[0]["task_id"] / "local.txt") if stdin_lines else ""
         check("run_wait_with_stdin_brief_and_normalized_files",
               p_stdin.returncode == 0
               and len(stdin_lines) == 2
@@ -388,7 +403,7 @@ def main():
         t_lr2_path.write_text(json.dumps(t_lr2_doc, indent=2) + "\n", encoding="utf-8")
         proc_wlr = subprocess.Popen(
             [sys.executable, str(args.horch), "wait", "--profile", "only-prof",
-             "--continue-on-long-running", r_lr2["task_id"]],
+             "--compact", "--continue-on-long-running", r_lr2["task_id"]],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:
@@ -400,6 +415,7 @@ def main():
             settled_wlr = json.loads(rest_wlr.strip()) if rest_wlr.strip() else {}
             check("wait_continue_on_long_running_streams_notice_and_waits_for_done",
                   lr_notice.get("state") == "long_running"
+                  and lr_notice["native_status"] == "working"
                   and still_alive
                   and proc_wlr.returncode == 0
                   and settled_wlr.get("state") == "done"

@@ -5,66 +5,40 @@ description: "Delegate tasks to Pi, Codex, Claude Code, Antigravity CLI (agy), o
 
 # agent-workers
 
-Plan, assign, and verify work in the controller. Delegate substantial work to fresh workers through `agent-workers`, and keep the main context small by checking diffs and summaries instead of dumping raw payloads.
-
 ## Required rules
 
-- **PR-first:** Put repository changes on a feature branch and open or update a PR. Never merge to `main` or a shared branch, push directly, or enable auto-merge without explicit user approval. Put this limit in every worker brief.
-- **No native subagents as controller:** Delegate only through `agent-workers`. Workers may use their own subagents unless the brief forbids it.
-- **Never type into worker panes:** Use `agent-workers` commands for submission and recovery. Trust, permission, and sign-in prompts belong to the user.
-- **Wait for `state: "done"`:** Never consume early files on disk. Closing an unfinished worker cancels it and leaves any review gate open.
-- **Keep an active wait:** `agent-workers run` without `--wait` exits immediately, and external Rex or Herdr panes never wake you. Never end your turn with running workers unless a background `run --wait` or `wait` covers all of them.
-- **Verify every delivery:** `state: "done"` only means the turn ended with a valid `result.json`. Check `result_status` (`completed`, `failed`, or `blocked`) and verify diffs and behavior yourself.
+- Plan and verify here. Delegate substantial work to fresh workers through this CLI. Never use native subagents as controller. Workers may use them unless the brief forbids it.
+- Never type in worker panes. Trust, permissions and sign-in belong to the user.
+- Include PR-first in every brief. For repo changes use a feature branch and open or update a PR. Direct pushes, merging into main/shared branches and auto-merge need explicit user approval.
 
 ## Run agent-workers
 
-Run `python3 <skill-dir>/scripts/agent-workers.py <command>` (Python 3.11+, JSON or NDJSON stdout, errors exit 1 with `{"error", "message"}`). Run `<command> --help` for flags. Wait on Rex and Herdr tasks in separate calls.
-
-| Command | Purpose |
-|---|---|
-| `worktree-add <name> -b <branch> [--start-point <rev>]` | Create a managed writer worktree and a new branch from the current HEAD or specified revision. Returns `cwd`. |
-| `run <worker> --brief <file\|-> [--cwd <dir>] [--wait] [--continue-on-long-running]` | Start a worker (`-` reads stdin). `--wait` prints launch JSON then waits for settlement. |
-| `wait [<id>...] [--all] [--max-seconds <n>] [--recheck] [--continue-on-long-running]` | Wait for a state change. `--all` waits until all targets settle, returning early on problems, `long_running` (unless `--continue-on-long-running`), or unclosed `done`. |
-| `inspect <id> [--lines <n>]` | Read-only live status, elapsed time, and trailing visible lines from the task's pinned terminal (never types or mutates state). |
-| `list` / `roles` / `stats` | List tasks (`--active`, `--verbose`), resolve config roles, or view store metrics. |
-| `submit <id>` / `close <id>` / `verify-viewer <id>` | Send a `not_sent` brief once, close terminal and viewer, or re-verify a live core viewer. |
-| `detect` / `check [<worker>...]` | Show backend and harnesses, or run a live delivery check (300s cap). |
-
-Quick dispatch example (inside Rex or Herdr):
+Python 3.11+. JSON lines, exit 1 on error. See `<command> --help`. Use `detect` for discovery, `check` for live delivery and `list --active` for open tasks.
 
 ```bash
 python3 <skill-dir>/scripts/agent-workers.py run <worker> --brief <file> --cwd <dir> \
-  --caller-text '<16+ unique visible chars>' --wait
+  --caller-text '<16+ unique visible chars>' --wait --compact
 ```
 
-- **Profiles:** Pass the same `--profile <name>` (`workers.<name>.toml`) or `--config <path>` across the workflow. If the file is missing outside a sandbox, fail and never fall back to `workers.toml`.
-- **Sandboxed controllers:** `agent-workers` reads `~/.config/agent-workers/`, writes `~/.local/state/agent-workers/` (or the pre-rename `herdr-orchestrator` directories when only those exist) and the worker repo's `.worktrees/.tasks/`, and uses local Rex or Herdr sockets. In `agy` or Codex, rerun outside the sandbox (such as `BypassSandbox: true`) on `config_invalid`, `rex_error`, `core_error`, `herdr_error`, `hint: "sandbox_or_socket_blocked"`, permission, or socket errors before treating setup or Rex/Herdr as broken.
-- **Caller context:** Inside Rex or Herdr, pass `--caller-text '<16+ unique visible chars>'` from an untruncated visible snippet (such as the left side of the status line or a unique phrase in the current turn; avoid the right edge of a narrow status bar). Add `--caller-block` or `--caller-pane` if ambiguous, and never guess from focus ([setup.md#caller-context](references/setup.md#caller-context)).
+- Prefer `--compact` on `run` and `wait`. It shortens healthy launches and successful native deliveries. Omit for full metadata.
+- Use the same `--profile` or `--config` throughout. Never fall back if missing. In sandboxed Codex/agy retry `sandbox_or_socket_blocked`, config, backend, permission or socket errors outside the sandbox before diagnosing [setup](references/setup.md).
+- Inside Rex/Herdr pass `--caller-text` with unique, untruncated text visible in this conversation. Omit elsewhere. Disambiguate with `--caller-block` or `--caller-pane`. Never infer from focus. See [caller context](references/setup.md#caller-context).
 
 ## Delegate and verify
 
-1. **Select and isolate:** Match a role with `roles`, or choose by worker `description`. Give each concurrent writer its own worktree at `<main checkout>/.worktrees/<name>` (`--cwd`). When `roles` shows `trust_managed_worktrees: true` for an agy writer, use [`worktree-add`](references/setup.md#agy-worktree-trust) for each new worktree and pass its returned `cwd` to `run`. This is the agy default. Respect any worker configured with it disabled. Read-only workers may share a checkout if they write only to declared reports and `result.json` in the task directory.
-2. **Brief:** State the goal, criteria, PR-first limit (for repository changes), absolute paths, file ownership, verification commands, outputs, and commit rule. `agent-workers` appends worker rules and the `result.json` schema.
-3. **Dispatch:** Start up to `max_active_workers` in parallel before waiting. Handle any non-running `run` state per [Problems](#problems) right away. In reactive-wakeup harnesses (Claude Code, `agy`, Codex), prefer one background `run --wait` per worker, or follow `run` immediately with a background `wait --all`. Report any core `warning` and `viewer_verification_error` right away while keeping the task monitored.
-4. **Wait and read:** Use unbounded waits in background-capable shells (add `--continue-on-long-running` if your harness already wakes you via timeout notifications and you want `long_running` flushed as NDJSON without exiting). In blocking-only shells such as Pi, use `--max-seconds 300` (with shell timeout over 300s) and never `--max-seconds 1`. Use `inspect <id>` to check live progress without touching the terminal. Report `long_running` once and keep waiting. On `done`, check `result_status` and read `result_path` and `files` (normalized absolute paths). Run follow-ups as fresh tasks.
-5. **Verify and close:** Verify diffs, behavior, and verdicts. If `closed` is `false`, read `message` and retry `close <id>`.
-6. **Clean up worktrees:** After a writer closes and its commits are integrated, remove only worktrees you created this session: check that `git status --porcelain --ignored` is empty, run `git worktree remove` (no `--force`), then `git branch -d` (keep the branch if Git refuses). Keep and report any worktree with leftover files, active use, or unknown ownership ([commands](references/setup.md#worktree-placement)).
+1. Query `roles <role>` when known, otherwise `roles`. Prefer roles to descriptions. Each concurrent writer gets a separate `<main checkout>/.worktrees/<name>`. For agy with [`trust_managed_worktrees: true`](references/setup.md#agy-worktree-trust) (default), use `worktree-add <name> -b <branch> [--start-point <rev>]` and pass its `cwd`. Respect opt-outs. Read-only workers may share if writing only declared reports and task-local `result.json`.
+2. Give the goal, criteria, absolute paths, ownership, verification commands, outputs, PR and commit limits in a file or `--brief -` (stdin). The CLI appends worker rules and result schema.
+3. Launch up to `max_active_workers` concurrently. Handle non-running launches under [Problems](#problems) immediately. Report core warnings and viewer errors promptly while monitoring.
+4. Maintain a wait for every running worker, including across turns. Terminals never wake you. Prefer background `run --wait` per worker or immediately start background `wait <ids> --all`. Separate Rex and Herdr waits. `--all` returns early for problems, long-running notices or unclosed deliveries. Re-arm remaining IDs. Use `--continue-on-long-running` to stream notices and keep waiting when timeouts wake you. Wait unbounded where possible. In blocking shells use `--max-seconds 300`, shell timeout above 300s, never 1s. Report `long_running` once and keep waiting.
+5. Only on `state: done`, read `result_path` and `files`. Check `result_status` (completed, failed, blocked), summary and question. Verify behavior and verdicts independently with targeted evidence and diffs. If delivered but still open, read `message` and retry `close <id>`. Closing unfinished work cancels it and leaves review gates open. Start follow-ups fresh.
+6. After closure and integration remove only this session's idle worktrees with empty `git status --porcelain --ignored`. Use `git worktree remove` without force then `git branch -d`. Keep and report uncertain, dirty or active trees and refused deletions.
 
 ## Problems
 
-Inspect task state, `submission`, and the terminal ([lifecycle.md#problem-recovery](references/lifecycle.md#problem-recovery)) before acting. Use `wait <id> --recheck` when a worker may have resumed or receipt is uncertain. Confirm native `blocked` matches a real prompt before acting.
+- Check state, submission and `inspect <id> --lines 5`. Confirm actual prompts. Use `wait <id> --recheck` for possible resumption or uncertain receipt. Only submit an idle open Rex/core task with `not_sent`, once via `submit <id>`, then wait. For legacy Herdr see [recovery](references/lifecycle.md#problem-recovery).
+- Never resend sent/unknown, replace with uncertain receipt or side effects, bypass denials, or restart for elapsed time alone. For replayable unsent startup failures, crashes, missing/invalid results, worker faults or informational banners needing no approval, retry fresh once. Reuse for transient faults, switch eligible workers for persistent faults. For confirmed quota exhaustion try remaining eligible workers individually, reconfirming each time.
+- Before replacement use `close <id>` to confirm `closed: true`, reconcile writer changes and preserve verified work, role, scope, restrictions and permissions. Record both IDs, switch and reason. Wait afresh and count only verified delivery.
+- Answer routine questions from delivered blocked results using the brief and repo conventions in a fresh task.
+- Escalate missing user input/authority or repeated blockers with ID, state, submission and reason. Keep independent work and other waits active. Before directing users to a core window rerun `verify-viewer <id>` and require `viewer_verified: true`.
 
-- **Ready and unsent (`submission: "not_sent"`):** Run `submit <id>` on an unclosed Rex or core task and wait for it.
-- **Retryable failure:** Make one fresh attempt for a replayable task after an unsent startup failure, crash, missing or invalid result, worker or harness fault, or informational banner that needs no approval. Reuse the worker for transient errors, or switch to another eligible configured worker for persistent worker faults.
-- **Quota exhaustion:** After confirming quota exhaustion on each failed attempt, try remaining eligible configured workers one by one.
-- **Delivered `blocked` result:** Answer routine questions from the brief and repo conventions in a fresh task. Ask the user only for input or authorization you cannot supply, and escalate if the blocker repeats with no new information.
-- **Replacing a task:** Confirm `closed: true` with `close <id>` first. For writers, reconcile the worktree and carry forward verified work. Keep the original role, scope, restrictions, and permissions, start a fresh wait, and record both task IDs, the reason, and any worker switch.
-- **Hard limits:** Never resend `sent` or `unknown` tasks, never replace while receipt or side effects are uncertain, never switch workers to bypass a permission denial, and never restart solely for `long_running`.
-- **Keep moving and escalate:** Keep waiting on other running tasks and continue independent work while one task waits on the user. Count a replacement seat only after verified delivery. Escalate with task ID, state, `submission`, and blocker. Run a fresh `verify-viewer <id>` (`viewer_verified: true`) before directing the user to a core window.
-
-## References
-
-- [setup.md](references/setup.md): Interactive setup, permission flags, caller context, startup dialogs, and worktree commands.
-- [lifecycle.md](references/lifecycle.md): Task states, `wait` semantics, terminal inspection, and capacity scopes.
-- [stats.md](references/stats.md): Reading `agent-workers stats` before editing `workers.toml`.
-- [workers.example.toml](references/workers.example.toml): Starter config (task directories live under `<main checkout>/.worktrees/.tasks/`, linked from `$XDG_STATE_HOME/agent-workers/tasks/`).
+Read only relevant sections of [lifecycle](references/lifecycle.md), [setup](references/setup.md) or [stats](references/stats.md). Use `stats --no-samples` before proposing config edits.

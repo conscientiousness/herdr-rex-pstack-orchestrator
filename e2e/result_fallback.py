@@ -206,10 +206,11 @@ def main():
         old2 = time.time() - 20
         os.utime(t2_dir / "result.json", (old2, old2))
         os.utime(t2_dir / "report.md", (old2, old2))
-        w2_done = json.loads(run_cli(args.horch, ["wait", "--max-seconds", "10", r2["task_id"]], env=env).stdout.strip())
+        w2_done = json.loads(run_cli(args.horch, ["wait", "--compact", "--max-seconds", "10", r2["task_id"]], env=env).stdout.strip())
         check("null_status_with_stable_result_settles_via_result_file",
               w2_done["state"] == "done"
               and w2_done["settled_by"] == "result_file"
+              and w2_done["native_status"] is None and w2_done["execution_observed"]
               and w2_done["result_verdict"] == "valid"
               and w2_done["result_status"] == "completed"
               and w2_done["summary"] == "done via clear_status"

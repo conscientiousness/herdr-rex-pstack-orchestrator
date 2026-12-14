@@ -563,7 +563,7 @@ def main():
 
                 p_rex_banner = run_cli(
                     args.horch,
-                    ["run", "agy-banner", "--brief", str(brief), "--caller-text", long_token],
+                    ["run", "agy-banner", "--brief", str(brief), "--caller-text", long_token, "--compact"],
                     env=call_env, cwd=rx_work,
                 )
                 rex_banner = json.loads(p_rex_banner.stdout)
@@ -571,6 +571,7 @@ def main():
                       p_rex_banner.returncode == 0
                       and rex_banner.get("state") == "start_failed"
                       and rex_banner.get("submission") == "not_sent"
+                      and rex_banner["controller_verification"]["block_id"] == rx_block
                       and "esc to dismiss" in (rex_banner.get("message") or "").lower()
                       and not (rx_work / "received_while_banner_open").exists(),
                       {key: rex_banner.get(key) for key in ("state", "submission", "message")})
@@ -578,7 +579,7 @@ def main():
                 p_rex_inline = run_cli(
                     args.horch,
                     ["run", "agy-inline", "--brief", str(brief), "--caller-text", long_token,
-                     "--cwd", str(managed), "--wait"],
+                     "--cwd", str(managed), "--wait", "--compact"],
                     env=call_env, cwd=rx_work,
                 )
                 rex_inline_lines = [json.loads(line) for line in p_rex_inline.stdout.splitlines() if line.strip()]
@@ -586,10 +587,13 @@ def main():
                       p_rex_inline.returncode == 0
                       and len(rex_inline_lines) == 2
                       and rex_inline_lines[0].get("submission") == "sent"
+                      and "controller_verification" not in rex_inline_lines[0]
                       and rex_inline_lines[1].get("state") == "done"
                       and rex_inline_lines[1].get("closed") is True
+                      and rex_inline_lines[1]["summary"] == "agy ok"
                       and settings.read_text() == saved
-                      and not (Path(rex_inline_lines[0]["task_dir"]) / "received_before_settled").exists(),
+                      and Path(rex_inline_lines[1]["result_path"]).is_file()
+                      and not Path(rex_inline_lines[1]["result_path"]).with_name("received_before_settled").exists(),
                       rex_inline_lines)
             finally:
                 (rx_root / "ctrl.release").touch()
