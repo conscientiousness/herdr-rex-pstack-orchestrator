@@ -744,10 +744,11 @@ def load_config(path=None, *, profile=None):
             fail("config_invalid", f"worker {name!r} args must be a list of strings")
         if harness == "freehand" and not freehand_extra_args_valid(extra):
             fail("config_invalid", f"worker {name!r} Freehand args may only set --api-base and --api-key-env")
-        trust = spec.get("trust_managed_worktrees", False)
+        custom_settings = any(arg.partition("=")[0] in ("--settings", "-settings") for arg in extra)
+        trust = spec.get("trust_managed_worktrees", harness == "agy" and not custom_settings)
         if "trust_managed_worktrees" in spec and (harness != "agy" or not isinstance(trust, bool)):
             fail("config_invalid", f"worker {name!r} trust_managed_worktrees must be a boolean for agy only")
-        if trust and any(arg.partition("=")[0] in ("--settings", "-settings") for arg in extra):
+        if trust and custom_settings:
             fail("config_invalid", f"worker {name!r} cannot combine trust_managed_worktrees with --settings")
         workers[name] = {
             "harness": harness,
@@ -2725,8 +2726,8 @@ def _worker_summary(spec):
     }
     if spec.get("provider"):
         summary["provider"] = spec["provider"]
-    if spec["trust_managed_worktrees"]:
-        summary["trust_managed_worktrees"] = True
+    if spec["harness"] == "agy":
+        summary["trust_managed_worktrees"] = spec["trust_managed_worktrees"]
     return summary
 
 
