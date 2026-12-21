@@ -184,7 +184,7 @@ def main():
             "coder": {"harness": "pi", "model": "claude-model", "effort": "medium"},
             "alt": {"harness": "pi", "model": "alt-model"},
         },
-        {"impl": "coder", "review": "alt"},
+        {"impl": "coder", "review": "alt", "panel": ["alt", "coder", "alt"], "audit": "missing"},
         max_active=4,
     )
     write_toml(
@@ -267,6 +267,21 @@ def main():
               and r_override_prof["profile"] == "no-gpt"
               and r_override_prof["workers"][0]["model"] == "claude-model")
 
+        full = run_cli(args.horch, ["roles", "--profile", "no-gpt"], env=env)
+        compact = run_cli(args.horch, ["roles", "--compact", "--profile", "no-gpt"], env=env)
+        catalog = json.loads(full.stdout)
+        routes = json.loads(compact.stdout)
+        check("compact_catalog_preserves_panel_order_and_repeated_seats",
+              full.returncode == compact.returncode == 0
+              and len(compact.stdout) < len(full.stdout)
+              and routes["workers"] == catalog["workers"]
+              and [routes["workers"][name]["model"] for name in routes["roles"]["panel"]]
+              == ["alt-model", "claude-model", "alt-model"])
+        check("compact_catalog_preserves_unconfigured_worker_diagnostics",
+              routes["issues"] == catalog["issues"]
+              and routes["roles"]["audit"] == catalog["roles"]["audit"]
+              and routes["roles"]["audit"]["unconfigured"] == ["missing"])
+
         p_override_cfg = run_cli(
             args.horch, ["roles", "impl", "--config", "./custom-workers.toml"], env=conflict_env, cwd=work_dir
         )
@@ -304,7 +319,8 @@ def main():
             env=dict(env, AGENT_WORKERS_PROFILE="no-gpt", AGENT_WORKERS_CONFIG=""),
         )
         run_b = run_cli(
-            args.horch, ["run", "coder", "--brief", str(brief), "--cwd", str(work_dir), "--profile", "no-gpt"],
+            args.horch, ["run", routes["roles"]["impl"], "--brief", str(brief), "--cwd", str(work_dir),
+                         "--profile", routes["profile"]],
             env=env,
         )
         run_c = run_cli(

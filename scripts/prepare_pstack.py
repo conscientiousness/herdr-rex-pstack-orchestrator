@@ -15,11 +15,9 @@ ADAPTER = Path(__file__).resolve().parents[1] / "skills/pstack-adapter"
 OPENAI_POLICY = "policy:\n  allow_implicit_invocation: false\n"
 RUNTIME_PREAMBLE = (
     "## Agent Workers runtime\n\n"
-    "Read [pstack-adapter](../pstack-adapter/SKILL.md) first. It overrides upstream tools, "
-    "model defaults, setup, and Cursor paths. Load sibling skills from `../<name>/SKILL.md` "
-    "and resolve relative paths from this folder. Delegate only through `agent-workers` and "
-    "`workers.toml`, with no nested workers. User and project rules take precedence, and "
-    "unavailable steps stay unresolved.\n"
+    "Read [pstack-adapter](../pstack-adapter/SKILL.md) first for runtime overrides. "
+    "Resolve paths relative to this skill. Delegate only through `agent-workers` and `workers.toml`. "
+    "No nested workers. User and project rules take precedence. Report unavailable steps as unresolved.\n"
 )
 SKILL_PATH_ADAPTATIONS = {"create-verification-skill", "reflect"}
 SKILL_PATH_PREAMBLE = (
@@ -36,9 +34,8 @@ POTETO_KICKOFF_PATTERN = re.compile(
     re.MULTILINE,
 )
 POTETO_KICKOFF_REPLACEMENT = (
-    "- Starting any agent or worker → delegate through `agent-workers` per "
-    "[pstack-adapter](../pstack-adapter/SKILL.md). Skip upstream `worker.md` kickoff, "
-    "include the no-nested-workers rule, and give `poteto-agent` tasks the absolute path to this file."
+    "- Starting any agent or worker → follow [pstack-adapter](../pstack-adapter/SKILL.md). "
+    "Skip `worker.md`, forbid nested workers and give `poteto-agent` this file's absolute path."
 )
 POTETO_SUBAGENTS_PATTERN = re.compile(
     r"^## Subagents\n.*?(?=\n## )",
@@ -46,16 +43,12 @@ POTETO_SUBAGENTS_PATTERN = re.compile(
 )
 POTETO_SUBAGENTS_REPLACEMENT = (
     "## Subagents\n\n"
-    "Delegate all workers through `agent-workers` and resolve roles from `workers.toml` per "
-    "[pstack-adapter](../pstack-adapter/SKILL.md) (never native `Task`/`Agent` tools, Cursor model "
-    "sheets, or `/setup-pstack`).\n\n"
-    "- Pass file pointers and absolute paths, include the no-nested-workers rule from "
-    "[pstack-adapter](../pstack-adapter/SKILL.md#enter-a-workflow), and pass absolute paths to "
-    "`poteto-agent.md` or `comment-sicko.md` when a playbook calls for them.\n"
-    "- You own every worker's work. Review the diff and write your own summary.\n"
-    "- **Fresh workers by default.** Give a fix round, follow-up, retry, or next queue item to a "
-    "fresh worker with the original brief, every later directive, and the prior worker's report "
-    "and branch.\n"
+    "Follow [pstack-adapter](../pstack-adapter/SKILL.md) for roles, named agents and the "
+    "no-nested-workers rule. Pass absolute file paths. Never use native `Task`/`Agent`, Cursor model "
+    "sheets or `/setup-pstack`.\n\n"
+    "- Own each worker's work. Review the diff and write your own summary.\n"
+    "- Default to fresh workers for fixes, follow-ups, retries and new queue items. "
+    "Pass the original brief, all later directives, prior report and branch.\n"
 )
 ADAPTED_WORKER_MD = (
     "<!-- Adapted by prepare_pstack.py for agent-workers + pstack-adapter. -->\n"

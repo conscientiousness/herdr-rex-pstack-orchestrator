@@ -2791,9 +2791,10 @@ def cmd_roles(args):
     workers = config["workers"]
     resolved = {}
     issues = []
+    compact_catalog = args.compact and args.role_name is None
     for name, assigned in sorted(roles_raw.items()):
         entry = _resolve_role_entry(name, assigned, workers)
-        resolved[name] = entry
+        resolved[name] = assigned if compact_catalog and entry["valid"] else entry
         if entry["error"]:
             issues.append(f"{name}: {entry['error']}")
 
@@ -2822,7 +2823,7 @@ def cmd_roles(args):
             "role": matched_key,
             **resolved[matched_key],
             "max_active_workers": config["max_active_workers"],
-        })
+        }, compact=args.compact)
         return
 
     worker_summaries = {name: _worker_summary(spec) for name, spec in sorted(workers.items())}
@@ -2833,7 +2834,7 @@ def cmd_roles(args):
         "roles": resolved,
         "workers": worker_summaries,
         "issues": issues,
-    })
+    }, compact=args.compact)
 
 
 def cmd_list(args):
@@ -3289,6 +3290,8 @@ def build_parser():
 
     p_roles = sub.add_parser("roles", help="resolve configured roles and worker metadata from workers.toml")
     p_roles.add_argument("role_name", nargs="?", default=None, help="optional role name or comma-separated role token to resolve")
+    p_roles.add_argument("--compact", action="store_true",
+                         help="minify JSON and list valid roles by worker name in the full catalog, keeping diagnostics")
     add_config_arguments(p_roles)
     p_roles.set_defaults(func=cmd_roles)
 
