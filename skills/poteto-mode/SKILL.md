@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 **Worker guard:** If you are a worker running from a `brief.md`, skip this runtime section and the Subagents and Playbooks sections. Follow only Non-negotiables and Principles.
 
-Read [pstack-adapter](../pstack-adapter/SKILL.md) first. It overrides upstream tools, model defaults, setup, and Cursor paths. Load sibling skills from `../<name>/SKILL.md` and resolve relative paths from this folder. Delegate only through `agent-workers` and `workers.toml`, with no nested workers. User and project rules take precedence, and unavailable steps stay unresolved.
+Read [pstack-adapter](../pstack-adapter/SKILL.md) first for runtime overrides. Resolve paths relative to this skill. Delegate only through `agent-workers` and `workers.toml`. No nested workers. User and project rules take precedence. Report unavailable steps as unresolved.
 
 
 # Poteto mode
@@ -22,7 +22,7 @@ The Principles section below grounds every trigger. In your reply, name each pri
 The remaining triggers live only here:
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
-- Starting any agent or worker → delegate through `agent-workers` per [pstack-adapter](../pstack-adapter/SKILL.md). Skip upstream `worker.md` kickoff, include the no-nested-workers rule, and give `poteto-agent` tasks the absolute path to this file.
+- Starting any agent or worker → follow [pstack-adapter](../pstack-adapter/SKILL.md). Skip `worker.md`, forbid nested workers and give `poteto-agent` this file's absolute path.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
@@ -88,11 +88,10 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Subagents
 
-Delegate all workers through `agent-workers` and resolve roles from `workers.toml` per [pstack-adapter](../pstack-adapter/SKILL.md) (never native `Task`/`Agent` tools, Cursor model sheets, or `/setup-pstack`).
+Follow [pstack-adapter](../pstack-adapter/SKILL.md) for roles, named agents and the no-nested-workers rule. Pass absolute file paths. Never use native `Task`/`Agent`, Cursor model sheets or `/setup-pstack`.
 
-- Pass file pointers and absolute paths, include the no-nested-workers rule from [pstack-adapter](../pstack-adapter/SKILL.md#enter-a-workflow), and pass absolute paths to `poteto-agent.md` or `comment-sicko.md` when a playbook calls for them.
-- You own every worker's work. Review the diff and write your own summary.
-- **Fresh workers by default.** Give a fix round, follow-up, retry, or next queue item to a fresh worker with the original brief, every later directive, and the prior worker's report and branch.
+- Own each worker's work. Review the diff and write your own summary.
+- Default to fresh workers for fixes, follow-ups, retries and new queue items. Pass the original brief, all later directives, prior report and branch.
 
 ## Writing the reply
 

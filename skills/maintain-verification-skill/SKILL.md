@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 ## Agent Workers runtime
 
-Read [pstack-adapter](../pstack-adapter/SKILL.md) first. It overrides upstream tools, model defaults, setup, and Cursor paths. Load sibling skills from `../<name>/SKILL.md` and resolve relative paths from this folder. Delegate only through `agent-workers` and `workers.toml`, with no nested workers. User and project rules take precedence, and unavailable steps stay unresolved.
+Read [pstack-adapter](../pstack-adapter/SKILL.md) first for runtime overrides. Resolve paths relative to this skill. Delegate only through `agent-workers` and `workers.toml`. No nested workers. User and project rules take precedence. Report unavailable steps as unresolved.
 
 
 # Maintain a verification skill

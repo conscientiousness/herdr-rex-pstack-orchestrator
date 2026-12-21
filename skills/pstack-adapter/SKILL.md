@@ -25,7 +25,7 @@ Map Agent, Task and run_in_background to [agent-workers](../agent-workers/SKILL.
 
 ## Resolve roles
 
-Replace `setup-pstack` with agent-workers setup and `workers.toml`. Use `agent-workers roles [<role>]` with the active profile/config. Ignore Cursor models, counts, effort and fallbacks. Match even ad-hoc tasks by role, then description. Record role, worker, profile/config and reason in briefs, privately for blinded Eval. Ask to configure missing required roles/workers once sandbox issues are excluded. Continue independent work. Record any eligible worker switch.
+Replace `setup-pstack` with agent-workers setup and `workers.toml`. With the active profile/config, query `agent-workers roles <role>` when known, otherwise `agent-workers roles --compact`. Ignore Cursor models, counts, effort and fallbacks. Match even ad-hoc tasks by role, then description. Record role, worker, profile/config and reason in briefs, privately for blinded Eval. Ask to configure missing required roles/workers once sandbox issues are excluded. Continue independent work. Record any eligible worker switch.
 
 Single roles name one worker. Start a fresh worker for every panel entry (`interrogate reviewers`, `arena runners`), including duplicates. Disclose repeated models. Prefer diversity. Never skip reviews, second opinions or Arena judging for lack of vendor diversity. Resolve why, reflect and small architect sketches here. Route large or contested designs to Arena.
 

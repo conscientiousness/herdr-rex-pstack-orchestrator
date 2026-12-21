@@ -141,6 +141,8 @@ Config selection resolves in this order and fails closed with `config_invalid` i
 
 Run `agent-workers detect` to list discovered profiles under `config.profiles`. Prefer explicit `--profile` or `--config` flags over environment variables when running multiple windows under a shared daemon. Worker launch wrappers strip `AGENT_WORKERS_*` from worker environments.
 
+Use `agent-workers roles <role>` for one role. For discovery, `agent-workers roles --compact` maps each valid role to a worker name or an ordered list of names. Look up details in `workers` and keep repeated panel entries. Invalid roles retain their full diagnostics and appear in `issues`. Omit `--compact` for expanded entries. On a single-role query the flag only removes JSON whitespace.
+
 See [workers.example.toml](workers.example.toml) for a complete example and [stats.md](stats.md) before proposing worker edits.
 
 | Key | Meaning |
