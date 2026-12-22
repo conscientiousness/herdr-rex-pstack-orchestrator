@@ -19,8 +19,8 @@ Run setup when the user asks, or when `agent-workers run` fails with `config_inv
    | `codex` | `-s workspace-write -a never` | Writes in cwd and task directory without prompting. |
    | `claude` | `--permission-mode auto` | Recommended. Auto-reviews actions, including config and result reads outside the project. |
    | `claude` | `--permission-mode acceptEdits` | Auto-approves file edits. Shell commands and outside reads can still prompt. |
-   | `agy` | `--mode auto` | Recommended. Auto-approves edits and checks outside-sandbox commands. Unavailable on business or enterprise accounts or without a sandbox. |
-   | `agy` | `--dangerously-skip-permissions` | Auto-approves all tools. Use when `--mode auto` is unavailable. |
+   | `agy` | `--dangerously-skip-permissions` | [Worker default](#agy-tool-permissions) for unattended runs. Auto-approves tool requests, including writes and shell commands. |
+   | `agy` | `--mode auto` | Auto-approves edits and checks outside-sandbox commands. Unavailable on business or enterprise accounts or without a sandbox. |
    | `agy` | `--mode accept-edits` | Auto-approves workspace edits. Shell commands and other tools can still prompt. |
 
    Auto-approval can still deny an action, and startup trust dialogs are separate from tool approvals.
@@ -60,6 +60,23 @@ When a harness blocks on startup, `agent-workers` leaves the brief unsent (`stat
 
 After the user clears a startup dialog on Rex or core, use `agent-workers wait <id> --recheck` to confirm idle, then `agent-workers submit <id>`. On legacy Herdr, close the task and start a fresh one.
 
+## agy tool permissions
+
+For `run` and `check`, Agent Workers passes `--dangerously-skip-permissions` to
+`agy` by default, including for existing workers without a permission mode.
+Use this only with trusted tasks and workspaces. The flag lets tools run
+without confirmation. Sign-in, workspace trust and startup dialogs are separate.
+
+To keep agy's own permission handling, set
+`args = ["--dangerously-skip-permissions=false"]` in the worker's table.
+An explicit `--mode`, `--dangerously-skip-permissions` or custom `--settings`
+in `args` also takes precedence. Other arguments leave the default in place.
+
+The launcher also omits the default when `~/.gemini/antigravity-cli/settings.json`
+sets `agentMode`, `toolPermission` or nonempty `permissions.ask` or `permissions.deny`
+rules, or when it cannot read or parse an existing settings file. It never
+edits that file. See the [Antigravity CLI reference](https://antigravity.google/docs/cli/reference/).
+
 ## agy worktree trust
 
 Agent Workers enables session-only trust by default for agy workers in managed
@@ -92,9 +109,10 @@ It refuses existing paths. Normal `git worktree remove` also removes the record.
 For `run` and `check`, the launcher verifies the resolved root, its Git registration
 and the ownership record. It checks for the exact main checkout path in
 `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. When all checks
-pass, it passes only the worktree path in agy's session `--settings`. It leaves
-the saved file and tool permissions alone. A manual worktree, a subdirectory,
-missing proof or unreadable settings leave agy's usual prompts in place.
+pass, the session `--settings` override contains only the worktree path.
+It does not select a [tool permission mode](#agy-tool-permissions). A manual
+worktree, a subdirectory, missing proof or unreadable settings leave agy's
+usual trust prompts in place.
 
 ## Worktree placement
 

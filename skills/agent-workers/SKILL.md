@@ -8,7 +8,7 @@ description: "Delegate tasks to Pi, Codex, Claude Code, or Antigravity CLI (agy)
 ## Required rules
 
 - Plan and verify here. Delegate substantial work to fresh workers through this CLI. Never use native subagents as controller. Workers may use them unless the brief forbids it.
-- Never type in worker panes. Trust, permissions and sign-in belong to the user.
+- Never type in worker panes. Trust, permissions and sign-in belong to the user. `agy` workers [auto-approve tool requests by default](references/setup.md#agy-tool-permissions).
 - Include PR-first in every brief. For repo changes use a feature branch and open or update a PR. Direct pushes, merging into main/shared branches and auto-merge need explicit user approval.
 
 ## Run agent-workers
