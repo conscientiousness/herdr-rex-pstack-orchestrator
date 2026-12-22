@@ -36,6 +36,9 @@ for i, arg in enumerate(sys.argv):
     elif arg == "--add-dir" and i + 1 < len(sys.argv):
         task_dir = pathlib.Path(sys.argv[i + 1])
 
+if task_dir is not None:
+    (task_dir / "agy-argv.json").write_text(json.dumps(sys.argv[1:]))
+
 inline_notice = "--inline-notice" in sys.argv
 transient_auth = "--transient-auth" in sys.argv
 persistent_blocked = "--persistent-blocked" in sys.argv
@@ -222,6 +225,12 @@ def main():
             entry["detail"] = detail
         checks.append(entry)
 
+    def agy_args(task):
+        path = Path(task.get("result_path") or task["brief_path"]).with_name("agy-argv.json")
+        return json.loads(path.read_text())
+
+    skip = "--dangerously-skip-permissions"
+
     # Part 1: agy startup banner guard on isolated herdr-core
     core_root = scratch / "core"
     bin_dir = core_root / "bin"
@@ -244,18 +253,18 @@ def main():
         '[workers.agy-banner]\n'
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n'
-        f'args = ["--banner-gate", {json.dumps(str(banner_gate))}]\n\n'
+        f'args = ["--banner-gate", {json.dumps(str(banner_gate))}, "{skip}"]\n\n'
         '[workers.agy-clean]\n'
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n\n'
         '[workers.agy-inline]\n'
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n'
-        'args = ["--transient-auth", "--inline-notice"]\n\n'
+        'args = ["--transient-auth", "--inline-notice", "--mode", "auto"]\n\n'
         '[workers.agy-blocked]\n'
         'harness = "agy"\n'
         'model = "gemini-4-neon"\n'
-        'args = ["--persistent-blocked"]\n\n'
+        f'args = ["--persistent-blocked", "{skip}=false"]\n\n'
         '[workers.agy-default]\n'
         'harness = "agy"\nmodel = "fixture"\n'
         'args = ["--require-trust"]\n\n'
@@ -320,6 +329,7 @@ def main():
               and p_wait.returncode == 0
               and wait_res["state"] == "done"
               and wait_res["closed"] is True)
+        check("agy_explicit_skip_appears_once", agy_args(wait_res).count(skip) == 1)
 
         # 1C. Replace a blocked worker without dismissing its banner.
         banner_gate.unlink()
@@ -363,6 +373,7 @@ def main():
               and clean_lines[1]["result_status"] == "completed"
               and clean_lines[1]["result_verdict"] == "valid"
               and clean_lines[1]["closed"] is True)
+        check("agy_defaults_to_unattended_tools", agy_args(clean_lines[1]).count(skip) == 1)
 
         # 1D. Non-agy harness (pi) showing 'esc to dismiss' is NOT falsely blocked
         p_pi = run_cli(
@@ -390,6 +401,8 @@ def main():
               and inline_lines[0]["submission"] == "sent"
               and inline_lines[1]["state"] == "done"
               and inline_lines[1]["closed"] is True)
+        inline_args = agy_args(inline_lines[1])
+        check("agy_keeps_explicit_mode", inline_args[-2:] == ["--mode", "auto"] and skip not in inline_args)
 
         # 1F. Persistent startup blocked still fails unsent after grace window
         p_pblock = run_cli(
@@ -406,6 +419,8 @@ def main():
               and not (Path(pblock["task_dir"]) / "received_while_blocked").exists()
               and p_pblock_close.returncode == 0
               and json.loads(p_pblock_close.stdout).get("closed") is True)
+        blocked_args = agy_args(pblock)
+        check("agy_keeps_explicit_opt_out", skip + "=false" in blocked_args and skip not in blocked_args)
 
         # 1G. A trusted main checkout, a managed writer, and a manual sibling.
         repo = work_dir / "project with spaces"
@@ -429,7 +444,7 @@ def main():
         for name, worker, target, contents in (
             ("untrusted_checkout", "agy-default", managed, "{}"),
             ("disabled_worker", "agy-disabled", managed, saved),
-            ("custom_settings", "agy-custom", managed, saved),
+            ("custom_settings", "agy-custom", managed, "{}"),
             ("manual_sibling", "agy-default", repo / ".worktrees/manual", saved),
         ):
             settings.write_text(contents)
@@ -437,8 +452,9 @@ def main():
             task = json.loads(launch.stdout)
             closed = run_cli(args.horch, ["close", task["task_id"]], env=core_env)
             if worker == "agy-custom":
-                argv = json.loads((Path(task["task_dir"]) / "task.json").read_text())["argv"]
-                check("agy_keeps_custom_settings", "--settings=custom.json" in argv and "--settings" not in argv)
+                argv = agy_args(task)
+                check("agy_keeps_custom_settings",
+                      "--settings=custom.json" in argv and "--settings" not in argv and skip not in argv)
             check(f"agy_{name}_requires_trust",
                   launch.returncode == 0 and task["state"] == "start_failed" and task["submission"] == "not_sent"
                   and json.loads(closed.stdout)["closed"] and settings.read_text() == contents
@@ -452,6 +468,7 @@ def main():
               and lines[1]["state"] == "done" and lines[1]["result_status"] == "completed" and lines[1]["closed"]
               and settings.read_text() == saved
               and "SAVED_MODEL_ONLY" not in (Path(lines[0]["task_dir"]) / "task.json").read_text())
+        check("agy_preserves_saved_strict_mode", skip not in agy_args(lines[1]))
         conflicting = cfg_dir / "conflict.toml"
         conflicting.write_text('[workers.custom]\nharness = "agy"\nmodel = "fixture"\n'
                                'trust_managed_worktrees = true\nargs = ["--settings=custom.json"]\n')
@@ -461,6 +478,8 @@ def main():
               rejected.returncode == 1 and json.loads(rejected.stdout)["error"] == "config_invalid")
 
         # Part 2: Rex caller proof and agy startup banner guard on an isolated server.
+        saved = json.dumps({"trustedWorkspaces": [str(repo)]})
+        settings.write_text(saved)
         with tempfile.TemporaryDirectory(prefix="rx-guards-", dir="/tmp") as rx_tmp:
             rx_root = Path(rx_tmp)
             listener = rx_root / "server.sock"
@@ -484,7 +503,7 @@ def main():
             rex_agy.chmod(0o755)
             (rx_cfg / "workers.toml").write_text(
                 'max_active_workers = 2\n[workers.agy-banner]\nharness = "agy"\nmodel = "fixture"\n'
-                f'args = ["--banner-gate", {json.dumps(str(rex_gate))}]\n'
+                f'args = ["--banner-gate", {json.dumps(str(rex_gate))}, "--mode=plan"]\n'
                 '[workers.agy-inline]\nharness = "agy"\nmodel = "fixture"\n'
                 'args = ["--transient-auth", "--inline-notice", "--require-trust"]\n', encoding="utf-8",
             )
@@ -575,6 +594,8 @@ def main():
                       and "esc to dismiss" in (rex_banner.get("message") or "").lower()
                       and not (rx_work / "received_while_banner_open").exists(),
                       {key: rex_banner.get(key) for key in ("state", "submission", "message")})
+                banner_args = agy_args(rex_banner)
+                check("rex_agy_keeps_plan_mode", "--mode=plan" in banner_args and skip not in banner_args)
 
                 p_rex_inline = run_cli(
                     args.horch,
@@ -595,6 +616,8 @@ def main():
                       and Path(rex_inline_lines[1]["result_path"]).is_file()
                       and not Path(rex_inline_lines[1]["result_path"]).with_name("received_before_settled").exists(),
                       rex_inline_lines)
+                check("rex_agy_combines_session_trust_and_default_permissions",
+                      agy_args(rex_inline_lines[1]).count(skip) == 1)
             finally:
                 (rx_root / "ctrl.release").touch()
                 if server.poll() is None:

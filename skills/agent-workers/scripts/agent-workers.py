@@ -363,15 +363,36 @@ def cmd_worktree_add(args):
     emit({"cwd": str(cwd), "branch": args.branch})
 
 
-def agy_session_trust(cwd):
+def agy_saved_settings():
+    try:
+        path = Path.home() / ".gemini/antigravity-cli/settings.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def agy_default_skip_permissions(extra, settings):
+    # Only inspect user arguments. The launcher's own worktree trust override sets no tool policy.
+    if any(arg.partition("=")[0] in ("--mode", "-mode", "--settings", "-settings",
+                                    "--dangerously-skip-permissions", "-dangerously-skip-permissions")
+           for arg in extra):
+        return False
+    if settings is None or "agentMode" in settings or "toolPermission" in settings:
+        return False
+    rules = settings.get("permissions", {})
+    return isinstance(rules, dict) and not rules.get("ask") and not rules.get("deny")
+
+
+def agy_session_trust(cwd, settings):
     # Never forward saved settings or include the main checkout in the override.
     try:
         marker = worktree_marker(cwd)
         if marker is None or marker.is_symlink() or marker.read_text(encoding="utf-8") != str(cwd):
             return False
-        settings = Path.home() / ".gemini/antigravity-cli/settings.json"
-        data = json.loads(settings.read_text(encoding="utf-8"))
-        trusted = data.get("trustedWorkspaces") if isinstance(data, dict) else None
+        trusted = settings.get("trustedWorkspaces") if settings else None
         return (isinstance(trusted, list) and all(isinstance(path, str) for path in trusted)
                 and str(cwd.parent.parent) in trusted)
     except (OSError, ValueError, RuntimeError):
@@ -873,8 +894,12 @@ def launch_args(worker, directory, cwd=None):
         args += [arg.format(effort=worker["effort"]) for arg in spec.effort_args]
     if spec.add_task_dir:
         args += ["--add-dir", str(directory)]
-    if worker.get("trust_managed_worktrees") and cwd is not None and agy_session_trust(cwd):
-        args += ["--settings", json.dumps({"trustedWorkspaces": [str(cwd)]})]
+    if worker["harness"] == "agy":
+        settings = agy_saved_settings()
+        if agy_default_skip_permissions(worker["args"], settings):
+            args.append("--dangerously-skip-permissions")
+        if worker["trust_managed_worktrees"] and cwd is not None and agy_session_trust(cwd, settings):
+            args += ["--settings", json.dumps({"trustedWorkspaces": [str(cwd)]})]
     return args + list(worker["args"])
 
 

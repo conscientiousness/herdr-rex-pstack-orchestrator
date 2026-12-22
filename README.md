@@ -84,6 +84,13 @@ CLI, model, and permissions. Edit the file before starting new tasks to change
 those settings. See [setup and configuration](skills/agent-workers/references/setup.md),
 including [session-only trust for agy worktrees](skills/agent-workers/references/setup.md#agy-worktree-trust).
 
+**Upgrading agy workers:** With no explicit permission mode, `agent-workers`
+now adds `--dangerously-skip-permissions` to `agy` launches. This automatically
+approves tool requests, including file writes and shell commands. Set
+`args = ["--mode", "auto"]` for automatic review or see the
+[agy permission settings](skills/agent-workers/references/setup.md#agy-tool-permissions)
+before running existing profiles.
+
 ## Optional pstack workflows
 
 The full bundle includes selected original [pstack](https://github.com/cursor/plugins/tree/dc596cc050ee187d0a3d67360e764e4c8238f543/pstack)

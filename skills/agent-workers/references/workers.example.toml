@@ -47,7 +47,10 @@ harness = "agy"
 # Run `agy models` for available IDs. Use an effort-suffixed ID without `effort`,
 # or a base model name with `effort`.
 model = "gemini-3.8-flash-high"
-args = ["--mode", "auto"]
+# Without a permission mode, agy workers default to --dangerously-skip-permissions.
+# This auto-approves tool requests, including writes and shell commands.
+# Uncomment to use agy's automatic review instead.
+# args = ["--mode", "auto"]
 # Session trust defaults to on for managed worktrees of trusted checkouts.
 # Uncomment to disable it, including for older agy versions without --settings.
 # trust_managed_worktrees = false
